@@ -6,6 +6,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Security
+- **Stored secrets are AES-256-GCM.** The SMTP password, the API key and the
+  Turnstile secret were Fernet tokens, which use a 128-bit AES key. They are
+  re-encrypted at the first start of this version, under a key derived from
+  the same `RELAY_SECRET_KEY`, so there is nothing to re-enter. The database
+  is copied to `relay-before-1.0.db` in the data volume first: an earlier
+  release cannot read the new values, so going back means putting that copy
+  back as `relay.db`. Delete the copy once you are settled.
+- **The session cookie is signed with HMAC-SHA512** in place of HMAC-SHA1.
+  The admin is signed out once by the upgrade.
+
 ### Changed
 - The next release is 1.0.0, and version numbers follow Semantic Versioning
   strictly from there: a change that the API, the environment variables, the

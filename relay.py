@@ -14,7 +14,7 @@ This module serves BOTH:
 
 All configuration + the transaction log live in a SQLite DB on the
 ``/data`` volume. SMTP password and API key are encrypted at rest with
-Fernet (key derived from ``RELAY_SECRET_KEY``).
+AES-256-GCM (key derived from ``RELAY_SECRET_KEY``).
 """
 import base64
 import functools
@@ -34,11 +34,14 @@ from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from urllib.parse import urlsplit
 
+from cryptography.exceptions import InvalidTag
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
+from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash, generate_password_hash
 
 logging.basicConfig(
@@ -93,6 +96,14 @@ def _derive_key(info):
                 salt=_KDF_SALT, info=info).derive(_SECRET.encode())
 
 
+class _Sha512Sessions(SecureCookieSessionInterface):
+    """Flask's cookie sessions, signed with HMAC-SHA512 in place of its
+    default HMAC-SHA1. Sessions signed before 1.0 stop verifying, so the
+    admin signs in once more."""
+    digest_method = staticmethod(hashlib.sha512)
+
+
+app.session_interface = _Sha512Sessions()
 app.secret_key = _derive_key(b"relay-session")
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -106,24 +117,40 @@ app.config.update(
     MAX_CONTENT_LENGTH=64 * 1024 * 1024,
 )
 
+# Stored secrets (the SMTP password, the API key, the Turnstile secret) are
+# AES-256-GCM under a key derived from RELAY_SECRET_KEY with HKDF-SHA512. A
+# stored value is 'TSPS2:' + base64url(nonce (12) || ciphertext || tag (16)).
+_SECRET_PREFIX = "TSPS2:"
+_NONCE_LEN = 12
+_AEAD = AESGCM(HKDF(algorithm=hashes.SHA512(), length=32, salt=_KDF_SALT,
+                    info=b"relay stored secrets v2 aes-256-gcm").derive(_SECRET.encode()))
+# Before 1.0 they were Fernet tokens (AES-128-CBC with HMAC-SHA256). Kept
+# only so init_db() can re-encrypt values stored by earlier releases:
+# 0.2.x (HKDF-derived Fernet key) and pre-0.2.0 (unsalted SHA-256 of the
+# seed).
 _FERNET = Fernet(base64.urlsafe_b64encode(_derive_key(b"relay-fernet")))
-# Pre-0.2.0 scheme (unsalted SHA-256 of the seed). Kept only so init_db()
-# can transparently re-encrypt values stored by earlier releases.
 _LEGACY_FERNET = Fernet(base64.urlsafe_b64encode(hashlib.sha256(_SECRET.encode()).digest()))
 
 
 def encrypt(value):
     if not value:
         return None
-    return _FERNET.encrypt(value.encode()).decode()
+    nonce = os.urandom(_NONCE_LEN)
+    sealed = _AEAD.encrypt(nonce, value.encode(), _SECRET_PREFIX.encode())
+    return _SECRET_PREFIX + base64.urlsafe_b64encode(nonce + sealed).decode()
 
 
 def decrypt(token):
     if not token:
         return ""
     try:
+        if token.startswith(_SECRET_PREFIX):
+            blob = base64.urlsafe_b64decode(token[len(_SECRET_PREFIX):])
+            return _AEAD.decrypt(blob[:_NONCE_LEN], blob[_NONCE_LEN:],
+                                 _SECRET_PREFIX.encode()).decode()
+        # A value from before 1.0 that init_db() has not rewritten yet.
         return _FERNET.decrypt(token.encode()).decode()
-    except (InvalidToken, ValueError, TypeError):
+    except (InvalidToken, InvalidTag, ValueError, TypeError):
         log.warning("decrypt failed — RELAY_SECRET_KEY may have changed; "
                     "re-enter the affected value")
         return ""
@@ -258,33 +285,96 @@ def init_db():
     con.close()
 
 
+PRE_UPGRADE_COPY = "relay-before-1.0.db"
+
+
+def _claim(partial) -> bool:
+    """Create ``partial`` exclusively, so that of the workers booting at the
+    same moment only one makes the copy. A partial older than five minutes
+    was left by a boot that died mid-copy and is replaced."""
+    for _ in range(2):
+        try:
+            os.close(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(partial) < 300:
+                    return False
+                os.unlink(partial)
+            except OSError:
+                return False
+    return False
+
+
+def _copy_before_upgrade():
+    """Copy the database, once, before any stored secret is rewritten: an
+    older release cannot read the new format, so the copy is the way back.
+    True when the copy exists afterwards; False when it could not be made,
+    or the other worker is making it right now (that worker does the
+    rewrite)."""
+    target = os.path.join(DATA_DIR, PRE_UPGRADE_COPY)
+    partial = target + ".partial"
+    if os.path.exists(target):
+        return True
+    if not _claim(partial):
+        return False
+    src = dst = None
+    try:
+        if os.path.exists(target):  # finished by the other worker since the check above
+            return True
+        src = sqlite3.connect(DB_PATH)
+        dst = sqlite3.connect(partial)
+        src.backup(dst)
+        dst.close()
+        dst = None
+        os.replace(partial, target)
+        log.info("wrote %s before re-encrypting stored secrets", target)
+        return True
+    except (sqlite3.Error, OSError) as e:
+        log.error("could not copy the database before re-encrypting stored "
+                  "secrets: %s", e)
+        return False
+    finally:
+        for c in (dst, src):
+            if c is not None:
+                c.close()
+        try:
+            os.unlink(partial)
+        except OSError:
+            pass
+
+
 def _reencrypt_legacy_secrets(con):
-    """One-shot migration: values encrypted under the pre-0.2.0 scheme
-    (raw SHA-256 as the Fernet key) are decrypted with the legacy key and
-    re-encrypted under the HKDF-derived key. Values that decrypt with
+    """One-shot migration: values stored by a release before 1.0 (Fernet,
+    under the HKDF-derived key of 0.2.x or the raw SHA-256 key before that)
+    are decrypted and stored again as AES-256-GCM. Values that decrypt with
     neither (RELAY_SECRET_KEY rotated) are left alone; decrypt() warns at
-    use time and the operator re-enters them in the UI."""
+    use time and the operator re-enters them in the UI. The database is
+    copied first; without the copy nothing is rewritten."""
     row = con.execute("SELECT smtp_password_enc, api_key_enc, turnstile_secret_enc "
                       "FROM settings WHERE id=1").fetchone()
     if not row:
         return
-    for idx, col in enumerate(("smtp_password_enc", "api_key_enc",
-                               "turnstile_secret_enc")):
-        tok = row[idx]
-        if not tok:
+    cols = ("smtp_password_enc", "api_key_enc", "turnstile_secret_enc")
+    legacy = [(col, row[i]) for i, col in enumerate(cols)
+              if row[i] and not row[i].startswith(_SECRET_PREFIX)]
+    if not legacy or not _copy_before_upgrade():
+        return
+    for col, tok in legacy:
+        val = None
+        for old in (_FERNET, _LEGACY_FERNET):
+            try:
+                val = old.decrypt(tok.encode()).decode()
+                break
+            except (InvalidToken, ValueError):
+                continue
+        if val is None:
             continue
-        try:
-            _FERNET.decrypt(tok.encode())
-            continue                      # already on the new scheme
-        except InvalidToken:
-            pass
-        try:
-            val = _LEGACY_FERNET.decrypt(tok.encode())
-        except InvalidToken:
-            continue
-        con.execute(f"UPDATE settings SET {col}=? WHERE id=1",
-                    (_FERNET.encrypt(val).decode(),))
-        log.info("re-encrypted %s under the new key-derivation scheme", col)
+        # Only if the value is still the one read: the other worker, which
+        # boots at the same moment, may have rewritten it already.
+        con.execute(f"UPDATE settings SET {col}=? WHERE id=1 AND {col}=?",
+                    (encrypt(val), tok))
+        log.info("re-encrypted %s with AES-256-GCM", col)
 
 
 def get_settings():
