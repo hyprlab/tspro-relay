@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [1.0.0] - 2026-12-12
+
 ### Security
 - **Stored secrets are AES-256-GCM.** The SMTP password, the API key and the
   Turnstile secret were Fernet tokens, which use a 128-bit AES key. They are
