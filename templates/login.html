@@ -4,10 +4,10 @@
 {% block body_class %}auth-body{% endblock %}
 {% block bare %}
 <div class="auth">
-  {# The brand side, as on the TS Pro sign-in page: a gradient field with
-     the mark in the middle. Drawn in CSS, so it costs no request. #}
+  {# The brand side: the isometric grid of gettspro.com's hero with the
+     relay's mark floating in the middle. Drawn in CSS, no request. #}
   <aside class="auth-hero" aria-hidden="true">
-    <div class="auth-hero-glow"></div>
+    <div class="auth-hero-grid"></div>
     <div class="auth-hero-inner">
       <img class="auth-hero-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
       <p class="auth-hero-name">TS Pro <span>Relay</span></p>

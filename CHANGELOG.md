@@ -23,8 +23,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
   set up and whether Turnstile is on.
 - Confirmations (clearing the log, generating a new API key) use the
   relay's own dialog, and messages appear as notices in the corner.
-- The sign-in page has the TS Pro split layout, and the relay has its own
-  logo, favicon and home-screen icon: the TS Pro mark in gold.
+- The sign-in page is split in two: the relay's mark floating over the
+  isometric grid from the gettspro.com hero on one side, the form on the
+  other. The relay has its own logo, favicon and home-screen icon: the TS
+  Pro mark in gold.
 - The test email's subject is now "TS Pro Relay test email".
 
 ## [1.0.0] - 2026-12-12
