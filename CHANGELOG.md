@@ -6,6 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+- The sidebar no longer lists SMTP delivery, API key and Login protection: they are in Settings, opened from the gear button or the status card.
+
 ## [2.0.1] - 2026-12-13
 
 ### Changed
