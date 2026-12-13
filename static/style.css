@@ -49,8 +49,6 @@
   --danger: #d93a40;   --danger-soft: #fdecec; --danger-line: #f3b9bb;
   --warn: #b26a00;     --warn-soft: #fff4dc;   --warn-line: #fde0a6;
   --dot-ok: #30a46c; --dot-danger: #e5484d; --dot-warn: #f5a524;
-  /* The relay's own mark is the TS Pro mark in gold; its name tag echoes it. */
-  --relay: #9a6a00; --relay-soft: #fff1c7;
   --shadow: 0 1px 2px rgba(15, 23, 42, .04);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, .08);
   --shadow-lg: 0 20px 60px rgba(15, 23, 42, .22);
@@ -76,7 +74,6 @@
   --ok: #5fd39a;       --ok-soft: #12301f;     --ok-line: #1c5a35;
   --danger: #ff8a8e;   --danger-soft: #361417; --danger-line: #642325;
   --warn: #ffc966;     --warn-soft: #36270b;   --warn-line: #6b4a17;
-  --relay: #ffcf4a; --relay-soft: #3a2c0a;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-md: 0 4px 14px rgba(0, 0, 0, .4);
   --shadow-lg: 0 24px 70px rgba(0, 0, 0, .55);
@@ -131,11 +128,8 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
 .brand { display: flex; align-items: center; gap: var(--gap-sm); padding: 4px 6px 20px; }
 .brand-logo { width: 34px; height: 34px; display: block; }
 .brand-name { font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.03em; color: var(--text); white-space: nowrap; position: relative; top: -1px; }
-.brand-tag {
-  margin-left: 2px; padding: 3px 8px; border-radius: var(--r-pill);
-  background: var(--relay-soft); color: var(--relay);
-  font-size: var(--fs-3xs); font-weight: 750; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2;
-}
+/* "Relay" in the same size, lighter and grey, as on the sign-in page. */
+.brand-name span { font-weight: 500; color: var(--muted); }
 
 .side-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-3xs);
   margin: 0 calc(-1 * var(--side-gutter)); padding: 0 var(--side-gutter) 12px; scrollbar-width: none; }
