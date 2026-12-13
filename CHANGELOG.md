@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **More than one user.** Settings › Users lists everyone who can sign in
+  and adds new users with a starting password, which they are asked to
+  change at their first sign-in unless you untick that. Every user is an
+  admin. One of them is the owner, whose account can't be deleted; the
+  owner can hand ownership to another user. The account from earlier
+  versions becomes the owner. Deleting a user, or changing a password,
+  signs that account out everywhere.
 - **Light and dark appearance.** The interface follows the device by
   default; the sun and moon button in the account card, or Settings ›
   Appearance, picks one for this browser.
@@ -18,7 +25,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **The interface is redesigned to match TS Pro**: the same typeface,
   colors, sidebar, account card, buttons and status pills. Settings is
   now a dialog over the log, with SMTP delivery, API key, Send a test,
-  Admin account, Login protection, Appearance and About sections; a save
+  Your account, Users, Login protection, Appearance and About sections; a save
   returns to the section it came from. The sidebar shows whether SMTP is
   set up and whether Turnstile is on.
 - Confirmations (clearing the log, generating a new API key) use the
@@ -28,6 +35,16 @@ project adheres to [Semantic Versioning](https://semver.org/).
   other. The relay has its own logo, favicon and home-screen icon: the TS
   Pro mark in gold.
 - The test email's subject is now "TS Pro Relay test email".
+- Upgrading signs everyone out once, because sessions now belong to an
+  account. Going back to 1.0.0 still works and signs in as the owner.
+
+### Fixed
+- Signing out from a page left open while you signed in again elsewhere
+  showed "CSRF token invalid". It now just signs you out, and any other
+  form on an out-of-date page says so and changes nothing instead of
+  showing an error page.
+- Opening the sign-in page while already signed in showed an empty page;
+  it now goes to the Transaction Log.
 
 ## [1.0.0] - 2026-12-12
 

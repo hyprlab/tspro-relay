@@ -1,7 +1,7 @@
 {# Settings, as a dialog over the page, the way TS Pro does it: the
    sections listed on the left, the open one on the right. Every form posts
-   to /settings, which comes back to the same section. While the seeded
-   admin password is still in use the dialog is locked open on Admin
+   to /settings, which comes back to the same section. While the signed-in
+   account still has a temporary password the dialog is locked open on Your
    account (app.js reads data-locked). #}
 {% set _settings_nav = [
   ('Relay', [
@@ -10,7 +10,8 @@
     ('test', 'Send a test', 'send'),
   ]),
   ('Security', [
-    ('account', 'Admin account', 'user'),
+    ('account', 'Your account', 'user'),
+    ('users', 'Users', 'users'),
     ('protection', 'Login protection', 'shield'),
   ]),
   ('Interface', [
@@ -174,10 +175,10 @@
           </section>
         </div>
 
-        {# ── Admin account ───────────────────────────────────────── #}
-        <div class="settings-pane" data-pane="account" id="pane-account" role="tabpanel" aria-labelledby="tab-account" data-title="Admin account">
+        {# ── Your account ────────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="account" id="pane-account" role="tabpanel" aria-labelledby="tab-account" data-title="Your account">
           {% if locked %}
-          <div class="callout callout-danger">{{ icon('lock') }}<span><b>Set a new password to continue.</b> This relay still uses the seeded admin password, so the rest of the interface stays locked until it is changed.</span></div>
+          <div class="callout callout-danger">{{ icon('lock') }}<span><b>Set a new password to continue.</b> Your account has a temporary password, so the rest of the interface stays locked until you change it.</span></div>
           {% endif %}
           <form method="post" action="{{ url_for('settings') }}" class="form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -187,11 +188,11 @@
                 <span class="card-head-icon">{{ icon('user') }}</span>
                 <div class="card-head-text">
                   <h3>Sign-in credentials</h3>
-                  <p>The username and password for this relay's admin interface.</p>
+                  <p>The username and password you sign in with. Changing the password signs you out on every other device.</p>
                 </div>
               </div>
               <div class="row">
-                <label>Username<input name="username" type="text" value="{{ admin['username'] }}" autocomplete="username" spellcheck="false"></label>
+                <label>Username<input name="username" type="text" value="{{ me['username'] }}" maxlength="{{ username_max }}" autocomplete="username" spellcheck="false"></label>
                 <label>Current password<input name="current_password" type="password" autocomplete="current-password" required></label>
               </div>
               <div class="row">
@@ -200,6 +201,79 @@
               </div>
             </section>
             <div class="form-actions"><button class="btn btn-primary">{{ icon('check') }}<span>Update credentials</span></button></div>
+          </form>
+        </div>
+
+        {# ── Users ───────────────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="users" id="pane-users" role="tabpanel" aria-labelledby="tab-users" data-title="Users">
+          <section class="card card-flush">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('users') }}</span>
+              <div class="card-head-text">
+                <h3>Everyone who can sign in</h3>
+                <p>Every user is an admin and can change any setting. The owner's account can't be deleted{% if me['is_owner'] %}; you can hand ownership to another user{% else %}; only the owner can hand ownership on{% endif %}.</p>
+              </div>
+              <span class="pill pill-muted">{{ users|length }} user{{ 's' if users|length != 1 }}</span>
+            </div>
+            <ul class="user-list">
+              {% for u in users %}
+              <li class="user-row">
+                <span class="avatar">{{ u['username'][:1]|upper }}</span>
+                <span class="user-row-main">
+                  <span class="user-row-name">
+                    <span class="user-row-username" title="{{ u['username'] }}">{{ u['username'] }}</span>
+                    {% if u['is_owner'] %}<span class="pill pill-brand">Owner</span>{% endif %}
+                    {% if u['id'] == me['id'] %}<span class="pill pill-muted">You</span>{% endif %}
+                    {% if u['must_change_password'] %}<span class="pill pill-warn" title="Has to choose a new password at the next sign-in">Temporary password</span>{% endif %}
+                  </span>
+                  <span class="user-row-meta">Added {{ u['created_at'][:10] }}</span>
+                </span>
+                <span class="user-row-actions">
+                  {% if me['is_owner'] and u['id'] != me['id'] %}
+                  <form method="post" action="{{ url_for('settings') }}"
+                        data-confirm="{{ u['username'] }} becomes the owner and you become an admin. Only the new owner can transfer it back."
+                        data-confirm-title="Make {{ u['username'] }} the owner?" data-confirm-ok="Transfer ownership" data-confirm-tone="primary">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="owner_transfer">
+                    <input type="hidden" name="user_id" value="{{ u['id'] }}">
+                    <button class="btn btn-sm">Make owner</button>
+                  </form>
+                  {% endif %}
+                  {% if not u['is_owner'] and u['id'] != me['id'] %}
+                  <form method="post" action="{{ url_for('settings') }}"
+                        data-confirm="{{ u['username'] }} is signed out and can no longer sign in. This can't be undone."
+                        data-confirm-title="Delete {{ u['username'] }}?" data-confirm-ok="Delete user">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="user_delete">
+                    <input type="hidden" name="user_id" value="{{ u['id'] }}">
+                    <button class="btn btn-sm btn-danger-soft" aria-label="Delete {{ u['username'] }}">{{ icon('trash-2') }}<span>Delete</span></button>
+                  </form>
+                  {% endif %}
+                </span>
+              </li>
+              {% endfor %}
+            </ul>
+          </section>
+
+          <form method="post" action="{{ url_for('settings') }}" class="form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="user_add">
+            <section class="card">
+              <div class="card-head">
+                <span class="card-head-icon">{{ icon('user-plus') }}</span>
+                <div class="card-head-text">
+                  <h3>Add a user</h3>
+                  <p>Choose a username and a starting password, then give both to the person.</p>
+                </div>
+              </div>
+              <label>Username<input name="new_username" type="text" maxlength="{{ username_max }}" autocomplete="off" spellcheck="false" required></label>
+              <div class="row">
+                <label>Password<input name="new_user_password" type="password" autocomplete="new-password" minlength="8" required><span class="field-hint">At least 8 characters.</span></label>
+                <label>Confirm password<input name="new_user_confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+              </div>
+              <label class="check"><input type="checkbox" name="must_change" value="1" checked><span>Ask for a new password at the first sign-in</span></label>
+            </section>
+            <div class="form-actions"><button class="btn btn-primary">{{ icon('user-plus') }}<span>Add user</span></button></div>
           </form>
         </div>
 

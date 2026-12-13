@@ -347,6 +347,20 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
 .page-note { display: flex; align-items: center; gap: var(--gap-xs); margin-top: var(--gap-xl); font-size: var(--fs-xs); color: var(--muted); }
 .page-note .icon { width: 14px; height: 14px; }
 
+/* ── Users ────────────────────────────────────────────────────────── */
+.user-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.user-row { display: flex; align-items: center; gap: var(--gap-lg); padding: 12px var(--card-pad-x); border-bottom: 1px solid var(--border); }
+.user-row:last-child { border-bottom: 0; }
+.user-row .avatar { width: 34px; height: 34px; border-radius: 26%; }
+.user-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.user-row-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-xs); min-width: 0; }
+.user-row-username { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-row-name .pill { font-size: var(--fs-2xs); padding: 1px 8px; }
+.user-row-meta { font-size: var(--fs-xs); color: var(--muted); }
+.user-row-actions { flex: none; display: flex; align-items: center; gap: var(--gap-sm); }
+.user-row-actions form { margin: 0; }
+.modal-confirm.is-primary .confirm-icon { background: var(--brand-soft); color: var(--access); }
+
 /* ── Buttons ────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-xs);
@@ -575,7 +589,7 @@ body.auth-body { background: var(--panel); }
               linear-gradient(to bottom, rgba(var(--hero-wash), 0) 70%, var(--hero-tint));
 }
 .auth-hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
-.auth-hero-logo { width: clamp(130px, 14vw, 180px); height: auto; margin-bottom: 14px; animation: auth-floaty 6s ease-in-out infinite; }
+.auth-hero-logo { width: 88px; height: auto; margin-bottom: 14px; animation: auth-floaty 6s ease-in-out infinite; }
 @keyframes auth-floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
 .auth-hero-name { font-size: var(--fs-2xl); font-weight: 800; letter-spacing: -0.035em; }
 .auth-hero-name span { font-weight: 500; color: var(--muted); }
@@ -614,6 +628,8 @@ body.auth-body { background: var(--panel); }
   .row, .row-host { grid-template-columns: 1fr; }
   .inline-form { flex-direction: column; align-items: stretch; }
   .card-head-meta { display: none; }
+  .user-row { flex-wrap: wrap; }
+  .user-row-actions { width: 100%; padding-left: 46px; }
   .flashes { top: auto; bottom: 16px; right: 16px; }
 
   /* The log as stacked rows: time and status, then the subject, then

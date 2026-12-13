@@ -17,7 +17,7 @@
   <script src="{{ static_url('app.js') }}" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
-{% if session.get('uid') %}
+{% if me %}
 <div class="layout">
   <aside class="sidebar" id="sidebar">
     <div class="brand">
@@ -70,13 +70,13 @@
         </button>
       </div>
       {% endif %}
-      {% set _who = (admin['username'] if admin else 'admin') %}
+      {% set _who = (me['username'] if me else 'admin') %}
       <div class="user-card">
         <div class="user-card-who" title="Signed in as {{ _who }}">
           <span class="avatar">{{ _who[:1]|upper }}</span>
           <span class="user-card-meta">
             <span class="user-card-name">{{ _who }}</span>
-            <span class="user-card-role">Admin</span>
+            <span class="user-card-role">{{ 'Owner' if me and me['is_owner'] else 'Admin' }}</span>
           </span>
         </div>
         <button type="button" class="icon-btn user-card-btn" data-theme-toggle title="Light or dark" aria-label="Switch between light and dark">
@@ -112,7 +112,7 @@
 
 {# Messages float in the corner and fade on their own; a failure stays
    until it is closed. #}
-{% if session.get('uid') %}
+{% if me %}
 {% with messages = get_flashed_messages(with_categories=true) %}
 <div class="flashes" aria-live="polite">
   {% for cat, msg in messages %}

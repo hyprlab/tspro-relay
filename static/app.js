@@ -161,6 +161,11 @@
       openSettings(location.hash.replace("#", "") || settings.getAttribute("data-default-pane"));
     }
   })();
+  // A link to #settings/<section> on the same page opens it too.
+  window.addEventListener("hashchange", function () {
+    var m = settings && location.hash.match(/^#settings(?:\/([\w-]+))?$/);
+    if (m) openSettings(m[1] || "");
+  });
 
   // ── Confirm before a destructive submit ──────────────────────────────
   var confirmModal = $("#confirm-modal");
@@ -173,6 +178,9 @@
       $("#confirm-title", confirmModal).textContent = form.dataset.confirmTitle || "Are you sure?";
       $("#confirm-msg", confirmModal).textContent = form.dataset.confirm;
       $("#confirm-ok", confirmModal).textContent = form.dataset.confirmOk || "Confirm";
+      var primary = form.dataset.confirmTone === "primary";
+      $("#confirm-ok", confirmModal).className = "btn " + (primary ? "btn-primary" : "btn-danger");
+      confirmModal.classList.toggle("is-primary", primary);
       openModal(confirmModal, $("[data-close].btn", confirmModal));
     });
   });

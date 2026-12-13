@@ -39,7 +39,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+from flask import (Flask, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -219,6 +219,20 @@ def init_db():
             scope TEXT NOT NULL, key TEXT NOT NULL, ts REAL NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_rate_events ON rate_events (scope, key, ts);
+        -- Every account is an admin; one is the owner, which can't be
+        -- deleted. AUTOINCREMENT so a deleted account's id is never handed
+        -- to a new one. session_key is in each signed-in session and
+        -- changes with the password, which signs that account out elsewhere.
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL,
+            must_change_password INTEGER NOT NULL DEFAULT 0,
+            is_owner INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            session_key TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_owner ON users (is_owner) WHERE is_owner = 1;
         CREATE TABLE IF NOT EXISTS settings_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL, username TEXT, action TEXT NOT NULL,
@@ -283,6 +297,16 @@ def init_db():
             "(id, username, password_hash, must_change_password) "
             "VALUES (1, ?, ?, ?)",
             (user, generate_password_hash(pw), must_change))
+    # Up to 1.0 the single account lived in `admin`, which allows one row.
+    # It becomes the owner in `users`, once: a single INSERT ... SELECT, so
+    # two workers booting together can't both copy it.
+    con.execute(
+        "INSERT OR IGNORE INTO users (id, username, password_hash, "
+        "must_change_password, is_owner, created_at, session_key) "
+        "SELECT id, username, password_hash, must_change_password, 1, ?, ? "
+        "FROM admin WHERE id=1 AND NOT EXISTS (SELECT 1 FROM users)",
+        (datetime.now(timezone.utc).isoformat(timespec="seconds"),
+         secrets.token_urlsafe(24)))
     con.commit()
     con.close()
 
@@ -383,8 +407,38 @@ def get_settings():
     return get_db().execute("SELECT * FROM settings WHERE id=1").fetchone()
 
 
-def get_admin():
-    return get_db().execute("SELECT * FROM admin WHERE id=1").fetchone()
+def current_user():
+    """The signed-in account, or None when there is no session, the account
+    was deleted, or its password changed since this session signed in."""
+    if "user" not in g:
+        g.user = None
+        uid, key = session.get("uid"), session.get("sk")
+        if uid and key:
+            row = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+            if row and hmac.compare_digest(key, row["session_key"]):
+                g.user = row
+    return g.user
+
+
+def list_users():
+    return get_db().execute(
+        "SELECT * FROM users ORDER BY is_owner DESC, username COLLATE NOCASE").fetchall()
+
+
+def _sync_legacy_admin(db):
+    """Keep the old single-row `admin` table holding the owner's
+    credentials, so going back to a release before multiple users signs in
+    as the owner rather than with a password that has since changed."""
+    o = db.execute("SELECT username, password_hash FROM users WHERE is_owner=1").fetchone()
+    if o:
+        db.execute("UPDATE admin SET username=?, password_hash=?, "
+                   "must_change_password=0 WHERE id=1", (o[0], o[1]))
+
+
+# Compared against when a username doesn't exist, so a wrong username takes
+# as long as a wrong password and the timing doesn't say which it was.
+_DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(16))
+USERNAME_MAX = 64
 
 
 def add_log(status, from_email="", to_csv="", subject="", recipients=0,
@@ -405,7 +459,7 @@ def add_log(status, from_email="", to_csv="", subject="", recipients=0,
 
 def audit(action):
     """Record who changed what (settings, credentials, log clears)."""
-    a = get_admin()
+    a = current_user()
     db = get_db()
     db.execute(
         "INSERT INTO settings_audit (ts, username, action, source_ip) VALUES (?,?,?,?)",
@@ -446,7 +500,8 @@ def rate_clear(scope, key):
 def login_required(view):
     @functools.wraps(view)
     def wrapped(*a, **kw):
-        if not session.get("uid"):
+        if not current_user():
+            session.clear()
             return redirect(url_for("login", next=request.path))
         return view(*a, **kw)
     return wrapped
@@ -460,10 +515,27 @@ def csrf_token():
     return tok
 
 
+class StaleForm(Exception):
+    """A form whose CSRF token doesn't match the session: usually a page
+    left open while the session changed (signed in again in another tab,
+    signed out, or the relay restarted with a new secret)."""
+
+
 def check_csrf():
     sent = request.form.get("csrf_token", "")
     if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
-        abort(400, "CSRF token invalid")
+        raise StaleForm()
+
+
+@app.errorhandler(StaleForm)
+def _stale_form(_e):
+    # Nothing is changed; the operator gets the page again with a fresh
+    # token instead of a bare 400.
+    flash("That page was out of date, so nothing was changed. Please try again.",
+          "warning")
+    if current_user():
+        return redirect(url_for("logs")), 303
+    return redirect(url_for("login")), 303
 
 
 def static_url(filename):
@@ -580,16 +652,16 @@ def verify_turnstile(s, token):
 # --------------------------------------------------------------------------
 @app.before_request
 def _force_password_change():
-    """While the admin account still has its seeded default password,
-    a signed-in operator can only reach Settings (to change it) and
-    sign out. API endpoints are unaffected (no session)."""
+    """While an account still has a temporary password (the seeded default,
+    or one another admin set when adding it), it can only reach Settings
+    (to change it) and sign out. API endpoints are unaffected (no session)."""
     if not session.get("uid"):
         return None
     if request.endpoint in (None, "static", "settings", "logout"):
         return None
-    a = get_admin()
+    a = current_user()
     if a and a["must_change_password"]:
-        flash("Change the default admin password before continuing.", "danger")
+        flash("Change your temporary password before continuing.", "danger")
         return redirect(url_for("settings"))
     return None
 
@@ -816,6 +888,8 @@ def index():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     s = get_settings()
+    if request.method == "GET" and current_user():
+        return redirect(url_for("logs"))
     if request.method == "POST":
         check_csrf()
         ip = _client_ip()
@@ -828,13 +902,15 @@ def login():
             flash("The bot challenge failed. Please try again.", "danger")
             return render_template("login.html", turnstile=turnstile_active(s),
                                    turnstile_site_key=s["turnstile_site_key"])
-        a = get_admin()
         u = (request.form.get("username") or "").strip()
         p = request.form.get("password") or ""
-        if a and hmac.compare_digest(u.encode(), a["username"].encode()) \
-                and check_password_hash(a["password_hash"], p):
+        a = get_db().execute("SELECT * FROM users WHERE username=?", (u,)).fetchone() \
+            if u else None
+        ok = check_password_hash(a["password_hash"] if a else _DUMMY_HASH, p)
+        if a and ok:
             session.clear()
-            session["uid"] = 1
+            session["uid"] = a["id"]
+            session["sk"] = a["session_key"]
             csrf_token()
             rate_clear("login_fail", ip)
             nxt = request.args.get("next") or url_for("logs")
@@ -856,7 +932,8 @@ def login():
 
 @app.post("/logout")
 def logout():
-    check_csrf()
+    # Signing out always works, even from a page that has gone stale: the
+    # worst a forged sign-out can do is sign someone out.
     session.clear()
     return redirect(url_for("login"))
 
@@ -864,21 +941,24 @@ def logout():
 # Settings live in a dialog over the signed-in pages. Each form names the
 # section it belongs to, and a save comes back to that section.
 SETTINGS_PANES = {"smtp": "smtp", "regen_key": "api-key", "test": "test",
-                  "turnstile": "protection", "password": "account"}
+                  "turnstile": "protection", "password": "account",
+                  "user_add": "users", "user_delete": "users",
+                  "owner_transfer": "users"}
 
 
 def _ui_context():
     """What every signed-in page needs to draw the shell: the sidebar's
     status card and the Settings dialog."""
     s = get_settings()
-    a = get_admin()
-    return {"s": s, "admin": a, "api_key": decrypt(s["api_key_enc"]),
+    a = current_user()
+    return {"s": s, "me": a, "users": list_users(), "api_key": decrypt(s["api_key_enc"]),
             "security_choices": SECURITY_CHOICES, "source_url": SOURCE_URL,
+            "username_max": USERNAME_MAX,
             "locked": bool(a and a["must_change_password"])}
 
 
 def _settings_return(pane):
-    a = get_admin()
+    a = current_user()
     if a and a["must_change_password"]:
         return redirect(url_for("settings", _anchor="account"))
     return redirect(url_for("logs", _anchor=f"settings/{pane}"))
@@ -937,26 +1017,97 @@ def settings():
             flash("A new API key was generated. Update it in the TSP app.", "success")
 
         elif action == "password":
-            a = get_admin()
+            a = current_user()
             cur = request.form.get("current_password") or ""
             new = request.form.get("new_password") or ""
             conf = request.form.get("confirm_password") or ""
+            new_user = (request.form.get("username") or "").strip() or a["username"]
+            taken = db.execute("SELECT 1 FROM users WHERE username=? AND id<>?",
+                               (new_user, a["id"])).fetchone()
             if not check_password_hash(a["password_hash"], cur):
                 flash("Current password is incorrect.", "danger")
+            elif len(new_user) > USERNAME_MAX:
+                flash(f"Usernames are at most {USERNAME_MAX} characters.", "danger")
+            elif taken:
+                flash(f"The username {new_user} is already in use.", "danger")
             elif len(new) < 8:
                 flash("New password must be at least 8 characters.", "danger")
             elif new != conf:
                 flash("New passwords do not match.", "danger")
             else:
-                db.execute("UPDATE admin SET password_hash=?, "
-                           "must_change_password=0 WHERE id=1",
-                           (generate_password_hash(new),))
-                new_user = (request.form.get("username") or "").strip()
-                if new_user:
-                    db.execute("UPDATE admin SET username=? WHERE id=1", (new_user,))
+                # A new session key signs this account out everywhere else;
+                # this session takes the new key and stays signed in.
+                key = secrets.token_urlsafe(24)
+                db.execute("UPDATE users SET username=?, password_hash=?, "
+                           "must_change_password=0, session_key=? WHERE id=?",
+                           (new_user, generate_password_hash(new), key, a["id"]))
+                _sync_legacy_admin(db)
                 db.commit()
-                audit("admin credentials updated")
-                flash("Admin credentials updated.", "success")
+                session["sk"] = key
+                g.pop("user", None)
+                audit("own credentials updated")
+                flash("Your credentials were updated.", "success")
+
+        elif action == "user_add":
+            name = (request.form.get("new_username") or "").strip()
+            pw = request.form.get("new_user_password") or ""
+            conf = request.form.get("new_user_confirm") or ""
+            if not name:
+                flash("Enter a username for the new user.", "danger")
+            elif len(name) > USERNAME_MAX:
+                flash(f"Usernames are at most {USERNAME_MAX} characters.", "danger")
+            elif len(pw) < 8:
+                flash("The password must be at least 8 characters.", "danger")
+            elif pw != conf:
+                flash("The passwords do not match.", "danger")
+            else:
+                try:
+                    db.execute(
+                        "INSERT INTO users (username, password_hash, must_change_password, "
+                        "is_owner, created_at, session_key) VALUES (?, ?, ?, 0, ?, ?)",
+                        (name, generate_password_hash(pw),
+                         1 if request.form.get("must_change") == "1" else 0,
+                         datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                         secrets.token_urlsafe(24)))
+                    db.commit()
+                except sqlite3.IntegrityError:
+                    flash(f"The username {name} is already in use.", "danger")
+                else:
+                    audit(f"user added: {name}")
+                    flash(f"{name} can now sign in.", "success")
+
+        elif action == "user_delete":
+            me = current_user()
+            row = db.execute("SELECT * FROM users WHERE id=?",
+                             (request.form.get("user_id", type=int),)).fetchone()
+            if not row:
+                flash("That user no longer exists.", "danger")
+            elif row["is_owner"]:
+                flash("The owner's account can't be deleted. Transfer ownership first.",
+                      "danger")
+            elif row["id"] == me["id"]:
+                flash("You can't delete your own account. Another admin can.", "danger")
+            else:
+                db.execute("DELETE FROM users WHERE id=? AND is_owner=0", (row["id"],))
+                db.commit()
+                audit(f"user deleted: {row['username']}")
+                flash(f"{row['username']} was deleted and signed out.", "success")
+
+        elif action == "owner_transfer":
+            me = current_user()
+            row = db.execute("SELECT * FROM users WHERE id=?",
+                             (request.form.get("user_id", type=int),)).fetchone()
+            if not me["is_owner"]:
+                flash("Only the owner can transfer ownership.", "danger")
+            elif not row or row["id"] == me["id"]:
+                flash("Choose another user to make the owner.", "danger")
+            else:
+                db.execute("UPDATE users SET is_owner=0 WHERE id=?", (me["id"],))
+                db.execute("UPDATE users SET is_owner=1 WHERE id=?", (row["id"],))
+                _sync_legacy_admin(db)
+                db.commit()
+                audit(f"ownership transferred to {row['username']}")
+                flash(f"{row['username']} is now the owner.", "success")
 
         elif action == "turnstile":
             site_key = (request.form.get("turnstile_site_key") or "").strip() or None

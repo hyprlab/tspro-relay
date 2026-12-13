@@ -58,8 +58,8 @@ In TS Pro admin: **Settings → Domain / Email**
 | Var | Required | Default | Notes |
 |-----|----------|---------|-------|
 | `RELAY_SECRET_KEY` | ✅ | | Signs sessions + encrypts stored secrets (HKDF-derived keys). The relay **refuses to start** without it. Keep it stable: rotating it invalidates the stored SMTP password + API key. Use 32+ chars. |
-| `RELAY_ADMIN_USER` | | `admin` | First-boot admin username. |
-| `RELAY_ADMIN_PASSWORD` | ✅ | | First-boot password (compose refuses to start without it). If it is ever seeded as `admin`, the UI forces a password change at first login. |
+| `RELAY_ADMIN_USER` | | `admin` | First-boot username of the owner, the first account. More users are added in Settings › Users. |
+| `RELAY_ADMIN_PASSWORD` | ✅ | | First-boot password of the owner (compose refuses to start without it). If it is ever seeded as `admin`, the UI forces a password change at first login. |
 | `RELAY_TRUSTED_PROXIES` | | | Comma-separated IPs/CIDRs of reverse proxies. Blank = `X-Forwarded-For` trusted as-is (logged IPs are spoofable); set = header honoured only from these addresses. |
 | `RELAY_SEND_PER_HOUR` | | `60` | Per-IP ceiling on `/api/send` requests per hour; `0` disables. Login is separately throttled (5 failures/minute per IP). |
 | `RELAY_LOG_LEVEL` | | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`. |

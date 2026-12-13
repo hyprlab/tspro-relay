@@ -32,7 +32,8 @@ everything up without editing JSON or env files:
   upstream SMTP server, a one-click **API key** (reveal / copy /
   regenerate), an allowed-sender allowlist, attachment size limit, a
   **Send a test** email, optional **Cloudflare Turnstile** bot
-  protection on the login page, the **admin password**, and light or
+  protection on the login page, your **account**, the **users** who can
+  sign in (all admins, one of them the owner), and light or
   dark appearance.
 
 Configuration and the log are stored in a SQLite DB on the `./data`
@@ -68,7 +69,7 @@ services:
       # stored SMTP password + API key. REQUIRED: set a long random value.
       #   python -c "import secrets; print(secrets.token_urlsafe(48))"
       - RELAY_SECRET_KEY=${RELAY_SECRET_KEY:?set RELAY_SECRET_KEY in .env}
-      # First-boot admin login (ignored once the admin row exists).
+      # First-boot owner login (ignored once accounts exist).
       # REQUIRED: there is no admin/admin fallback.
       - RELAY_ADMIN_USER=${RELAY_ADMIN_USER:-admin}
       - RELAY_ADMIN_PASSWORD=${RELAY_ADMIN_PASSWORD:?set RELAY_ADMIN_PASSWORD in .env}
@@ -99,7 +100,7 @@ services:
 #   python -c "import secrets; print(secrets.token_urlsafe(48))"
 RELAY_SECRET_KEY=replace-with-a-long-random-value
 
-# First-boot admin login (change the password from the UI afterwards).
+# First-boot owner login (change the password from the UI afterwards).
 # REQUIRED: the container refuses to start without a password.
 RELAY_ADMIN_USER=admin
 RELAY_ADMIN_PASSWORD=change-me-on-first-login
