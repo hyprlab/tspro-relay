@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+The major version marks the new interface and users. Nothing breaks: the
+API TS Pro calls, the environment variables, the data volume and the port
+are unchanged, and an existing install updates in place.
+
 ### Added
 - **More than one user.** Settings › Users lists everyone who can sign in
   and adds new users with a starting password, which they are asked to
