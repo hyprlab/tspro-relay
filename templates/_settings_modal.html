@@ -64,7 +64,7 @@
                 <span class="card-head-icon">{{ icon('server') }}</span>
                 <div class="card-head-text">
                   <h3>Mail server</h3>
-                  <p>The upstream server that delivers each message: the one the portal's host can't reach on its own.</p>
+                  <p>The upstream server that delivers each message: the one TS Pro's host can't reach on its own.</p>
                 </div>
               </div>
               <div class="row row-host">
@@ -95,7 +95,7 @@
                 <span class="card-head-icon">{{ icon('mail') }}</span>
                 <div class="card-head-text">
                   <h3>Sender</h3>
-                  <p>Used when the portal doesn't name a sender, and the limits on what it may send.</p>
+                  <p>Used when TS Pro doesn't name a sender, and the limits on what it may send.</p>
                 </div>
               </div>
               <div class="row">
@@ -122,7 +122,7 @@
               <span class="card-head-icon">{{ icon('key') }}</span>
               <div class="card-head-text">
                 <h3>Relay API key</h3>
-                <p>The shared secret the portal sends as a Bearer token. In TS Pro, paste it under <b>Settings › Domain / Email › Relay API key</b>.</p>
+                <p>The shared secret TS Pro sends as a Bearer token. In TS Pro, paste it under <b>Settings › Domain / Email › Relay API key</b>.</p>
               </div>
             </div>
             <div class="keyfield">
@@ -140,11 +140,11 @@
               <span class="card-head-icon">{{ icon('alert-triangle') }}</span>
               <div class="card-head-text">
                 <h3>Generate a new key</h3>
-                <p>The current key stops working at once. The portal can't send until its stored key is updated to match.</p>
+                <p>The current key stops working at once. TS Pro can't send until its stored key is updated to match.</p>
               </div>
             </div>
             <form method="post" action="{{ url_for('settings') }}"
-                  data-confirm="The portal stops sending until you paste the new key into TS Pro."
+                  data-confirm="TS Pro stops sending until you paste the new key into it."
                   data-confirm-title="Generate a new API key?" data-confirm-ok="Generate new key">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="action" value="regen_key">

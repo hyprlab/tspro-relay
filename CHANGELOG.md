@@ -6,6 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+- Settings and the log page say "TS Pro" where they said "the portal".
+
 ## [2.0.0] - 2026-12-13
 
 The major version marks the new interface and users. Nothing breaks: the
