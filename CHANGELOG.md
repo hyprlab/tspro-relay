@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.0.0] - 2026-12-13
+
 The major version marks the new interface and users. Nothing breaks: the
 API TS Pro calls, the environment variables, the data volume and the port
 are unchanged, and an existing install updates in place.
