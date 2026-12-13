@@ -21,7 +21,7 @@ Only the latest release receives security fixes.
   encrypted with AES-256-GCM, and the session cookie is signed with
   HMAC-SHA512: 256-bit symmetric strength throughout, which a quantum
   computer does not reduce below a safe level.
-- Connections out (to the SMTP server) and in (from the portal, through
+- Connections out (to the SMTP server) and in (from TS Pro, through
   your reverse proxy) use TLS 1.3 with the hybrid post-quantum key exchange
   `X25519MLKEM768` whenever the other end offers it, so a recorded session
   can't be decrypted later by a quantum computer. Current Caddy and nginx

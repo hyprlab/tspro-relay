@@ -5,7 +5,7 @@
 
 A small self-hosted **outbound email relay** for
 [Trusted Servants Pro](https://hub.docker.com/r/hyprlab/trusted-servants-pro),
-for running the portal on hosts that **block outbound SMTP ports**
+for running TS Pro on hosts that **block outbound SMTP ports**
 (25/465/587), most notably DigitalOcean droplets, but also many other
 cloud providers.
 

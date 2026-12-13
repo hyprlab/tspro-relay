@@ -157,8 +157,8 @@ forced to change it at next login.
 
 ### Added
 - **Authenticated health probe** (`GET /api/health`): Bearer-authenticated,
-  returns `{ok, configured, smtp_host_set, version}`. The Trusted Servants
-  Pro portal calls it to validate the relay URL **and** the shared API key
+  returns `{ok, configured, smtp_host_set, version}`. Trusted Servants
+  Pro calls it to validate the relay URL **and** the shared API key
   behind its "Test connection" status pill (Settings → Domain / Email),
   without sending a message. Unlike `/healthz`, which stays unauthenticated
   for liveness checks, this rejects a missing or incorrect key with `401`,
@@ -169,8 +169,8 @@ forced to change it at next login.
 Initial public release.
 
 ### Added
-- **JSON send API** (`POST /api/send`) consumed by the Trusted Servants
-  Pro portal: Bearer-authenticated, accepts plain-text + HTML bodies,
+- **JSON send API** (`POST /api/send`) consumed by Trusted Servants
+  Pro: Bearer-authenticated, accepts plain-text + HTML bodies,
   Reply-To, and base64 attachments; delivers via the configured upstream
   SMTP server.
 - **Admin web interface** with a session login:

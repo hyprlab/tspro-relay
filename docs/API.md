@@ -1,6 +1,6 @@
 # API
 
-The JSON API the Trusted Servants Pro portal calls. Every request travels
+The JSON API Trusted Servants Pro calls. Every request travels
 over HTTPS through the reverse proxy ([TLS](DOCUMENTATION.md#tls-in-production)).
 
 ## `POST /api/send`

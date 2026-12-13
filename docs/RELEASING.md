@@ -8,13 +8,13 @@ stable one.
 ## Versions: strict SemVer
 
 Every release follows [Semantic Versioning 2.0.0](https://semver.org/). The
-relay's "public API" is whatever an existing install and the TSP portal depend
+relay's "public API" is whatever an existing install and TS Pro depend
 on: the JSON API and its responses, the environment variables, the data
 volume, the port, and the admin interface's features.
 
 | Bump | When | Examples |
 | --- | --- | --- |
-| **MAJOR** | Anything an existing install or the TSP portal can't take without help | A changed or removed field or status code in the API; a schema change an older version can't read back; a renamed or removed environment variable; a new required one; a changed volume path or port |
+| **MAJOR** | Anything an existing install or TS Pro can't take without help | A changed or removed field or status code in the API; a schema change an older version can't read back; a renamed or removed environment variable; a new required one; a changed volume path or port |
 | **MINOR** | New, backward-compatible functionality, or a deprecation | A new endpoint or optional API field; a new setting; a new optional environment variable |
 | **PATCH** | Backward-compatible fixes only | A bug fix, a performance fix, a security fix or dependency bump with no behavior change |
 

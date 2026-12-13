@@ -44,7 +44,7 @@ Two proxy-related settings worth adding:
 
 ## Configure the TSP app
 
-In the portal: **Settings → Domain / Email**
+In TS Pro admin: **Settings → Domain / Email**
 
 1. **Sending method** → *API relay (HTTPS)*
 2. **Relay URL** → `https://relay.example.com`

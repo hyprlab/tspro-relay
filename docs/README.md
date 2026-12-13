@@ -6,7 +6,7 @@ this directory is listed below; `tools/check-docs.py` fails if one is not.
 | File | What is in it |
 | --- | --- |
 | [DOCUMENTATION.md](DOCUMENTATION.md) | TLS, connecting the TSP app, environment variables, upgrading, the local test stack |
-| [API.md](API.md) | The JSON API the TSP portal calls |
+| [API.md](API.md) | The JSON API TS Pro calls |
 | [SECURITY.md](SECURITY.md) | What the relay defends against, the operator checklist, and how to report a problem |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commits, prose style, code, credit, issue replies |
 | [RELEASING.md](RELEASING.md) | SemVer and the release procedure |
