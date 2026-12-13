@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon with context %}
+{% set active = 'api_key' %}
+{% block title %}API key{% endblock %}
+{% block heading %}API key{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <section class="card">
+    <div class="card-head">
+      <span class="card-head-icon">{{ icon('key') }}</span>
+      <div class="card-head-text">
+        <h3>Relay API key</h3>
+        <p>The shared secret TS Pro sends as a Bearer token. In TS Pro, paste it under <b>Settings › Domain / Email › Relay API key</b>.</p>
+      </div>
+    </div>
+    <div class="keyfield">
+      <input id="apiKey" type="password" value="{{ api_key }}" readonly spellcheck="false" aria-label="API key">
+      <button type="button" class="keyfield-btn" data-reveal="apiKey" aria-label="Show the key" title="Show">
+        <span class="when-hidden">{{ icon('eye') }}</span><span class="when-shown">{{ icon('eye-off') }}</span>
+      </button>
+      <button type="button" class="keyfield-btn" data-copy="apiKey" aria-label="Copy the key" title="Copy">
+        <span class="when-idle">{{ icon('copy') }}</span><span class="when-done">{{ icon('check') }}</span>
+      </button>
+    </div>
+  </section>
+  <section class="card card-danger">
+    <div class="card-head">
+      <span class="card-head-icon">{{ icon('alert-triangle') }}</span>
+      <div class="card-head-text">
+        <h3>Generate a new key</h3>
+        <p>The current key stops working at once. TS Pro can't send until its stored key is updated to match.</p>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('api_key') }}"
+          data-confirm="TS Pro stops sending until you paste the new key into it."
+          data-confirm-title="Generate a new API key?" data-confirm-ok="Generate new key">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="regen_key">
+      <button class="btn btn-danger-soft">{{ icon('refresh') }}<span>Generate new key</span></button>
+    </form>
+  </section>
+</div>
+{% endblock %}

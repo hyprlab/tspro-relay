@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon with context %}
+{% set active = 'send_test' %}
+{% block title %}Send a test{% endblock %}
+{% block heading %}Send a test{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <section class="card">
+    <div class="card-head">
+      <span class="card-head-icon">{{ icon('send') }}</span>
+      <div class="card-head-text">
+        <h3>Send a test email</h3>
+        <p>Delivers a short message through the SMTP settings and records it in the Transaction Log.</p>
+      </div>
+    </div>
+    {% if not s['smtp_host'] %}
+    <div class="callout callout-warn">{{ icon('alert-triangle') }}<span>No SMTP host is set yet. Set one up under <a href="{{ url_for('smtp') }}">SMTP delivery</a> first.</span></div>
+    {% endif %}
+    <form method="post" action="{{ url_for('send_test') }}" class="form inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="test">
+      <label class="grow">Recipient<input name="test_to" type="email" placeholder="you@example.com" required></label>
+      <button class="btn btn-primary">{{ icon('send') }}<span>Send test</span></button>
+    </form>
+  </section>
+</div>
+{% endblock %}

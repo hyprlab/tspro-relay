@@ -95,7 +95,7 @@
     {% else %}
     <p class="empty-title">No transactions yet</p>
     <p>Sends from TS Pro, and test emails from Settings, appear here.</p>
-    <button type="button" class="btn" data-open-settings="test">{{ icon('send') }}<span>Send a test</span></button>
+    <a class="btn" href="{{ url_for('send_test') }}">{{ icon('send') }}<span>Send a test</span></a>
     {% endif %}
   </div>
   {% endif %}

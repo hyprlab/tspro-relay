@@ -99,7 +99,7 @@
     if (!settings) return null;
     var pane = $('.settings-pane[data-pane="' + name + '"]', settings);
     if (!pane) {
-      name = settings.getAttribute("data-default-pane") || "smtp";
+      name = settings.getAttribute("data-default-pane") || "account";
       pane = $('.settings-pane[data-pane="' + name + '"]', settings);
     }
     $$(".settings-pane", settings).forEach(function (p) { p.classList.toggle("active", p === pane); });
@@ -123,7 +123,7 @@
     if (!settings) return;
     closeMenu();
     var explicit = !!name;
-    var pane = showPane(name || (settings.getAttribute("data-default-pane") || "smtp"));
+    var pane = showPane(name || (settings.getAttribute("data-default-pane") || "account"));
     // On a phone the list and the section are two screens: the gear opens
     // the list, a named section opens straight onto it.
     if (phone && phone.matches && !explicit) settings.classList.remove("settings-show-pane");
@@ -152,10 +152,14 @@
     b.addEventListener("click", function () { openSettings(b.getAttribute("data-open-settings") || ""); });
   });
 
+  // Sections that became pages: an old #settings/<section> link goes there.
+  var MOVED = { smtp: "/smtp", "api-key": "/api-key", test: "/test" };
+
   // Coming back from a save (#settings/<section>), or the locked page.
   (function () {
     if (!settings) return;
     var m = location.hash.match(/^#settings(?:\/([\w-]+))?$/);
+    if (m && MOVED[m[1]] && !settings.hasAttribute("data-locked")) { location.replace(MOVED[m[1]]); return; }
     if (m) { openSettings(m[1] || ""); return; }
     if (document.body.classList.contains("settings-open-on-load")) {
       openSettings(location.hash.replace("#", "") || settings.getAttribute("data-default-pane"));

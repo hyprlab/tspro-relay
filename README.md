@@ -113,8 +113,8 @@ docker compose up -d
 ```
 
 The relay (UI + API) is now on **port 8026**. Open `http://<host>:8026`,
-sign in, and in **Settings** fill in your SMTP server under **SMTP
-delivery** and copy the key from **API key**.
+sign in, fill in your SMTP server on the **SMTP delivery** page and copy
+the key from the **API key** page, both in the sidebar.
 
 > **Building from source instead?** Clone this repo and use
 > `image:` → `build: .` in the compose file, then

@@ -48,7 +48,7 @@ In TS Pro admin: **Settings → Domain / Email**
 
 1. **Sending method** → *API relay (HTTPS)*
 2. **Relay URL** → `https://relay.example.com`
-3. **Relay API key** → the key from the relay's **Settings → API key**
+3. **Relay API key** → the key from the relay's **API key** page
 4. **From email / From name** → your sender identity
 5. **Save Email Settings**, then **Send Test**. The result also lands in
    the relay's Transaction Log.
@@ -66,9 +66,11 @@ In TS Pro admin: **Settings → Domain / Email**
 | `RELAY_INSECURE_COOKIES` | | | Set `1` only for local HTTP testing (no TLS). |
 | `RELAY_DATA_DIR` | | `/data` | Where `relay.db` lives. |
 
-Everything else (SMTP host/port/security/credentials, API key, allowed
-senders, attachment limit, Turnstile keys) is managed in the relay's
-**Settings** dialog (the gear in the account card).
+Everything else is managed in the relay's interface. SMTP
+host/port/security/credentials, allowed senders and the attachment limit
+are on the **SMTP delivery** page, and the API key on the **API key** page,
+both in the sidebar. Users and the Turnstile keys are in the **Settings**
+dialog (the gear in the account card).
 
 ## Upgrading
 

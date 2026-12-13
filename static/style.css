@@ -115,6 +115,9 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
 .layout { min-height: 100vh; }
 .content { margin-left: var(--sidebar-w); min-width: 0; padding: 0 var(--content-px) 40px; }
 .page { max-width: 1240px; }
+/* A page of forms: one column at the width the cards read well. */
+.page-narrow { max-width: 760px; display: flex; flex-direction: column; gap: var(--stack-gap); }
+.page-narrow .card { margin-bottom: 0; }
 
 /* ── Sidebar ────────────────────────────────────────────────────────── */
 .sidebar {
@@ -165,6 +168,7 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
   font-variant-numeric: tabular-nums;
 }
 .nav-badge-danger { background: #dc2626; }
+.side-item-pip { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dot-warn); }
 
 .sidebar-footer { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--gap-sm); padding-top: 10px; }
 .status-card, .user-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-2xl); }
@@ -175,7 +179,7 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
   font: inherit; font-size: var(--fs-xs); color: var(--text); text-align: left;
   transition: background 120ms ease;
 }
-.status-row:hover { background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+.status-row:hover { background: var(--panel); box-shadow: 0 0 0 1px var(--border); text-decoration: none; }
 .status-key { font-weight: 600; flex: 0 0 auto; }
 .status-val { margin-left: auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--faint); }

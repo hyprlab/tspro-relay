@@ -938,10 +938,11 @@ def logout():
     return redirect(url_for("login"))
 
 
-# Settings live in a dialog over the signed-in pages. Each form names the
-# section it belongs to, and a save comes back to that section.
-SETTINGS_PANES = {"smtp": "smtp", "regen_key": "api-key", "test": "test",
-                  "turnstile": "protection", "password": "account",
+# Account, users, login protection and appearance live in a dialog over the
+# signed-in pages. Each form names the section it belongs to, and a save
+# comes back to that section. SMTP delivery, the API key and the test send
+# have pages of their own, below.
+SETTINGS_PANES = {"turnstile": "protection", "password": "account",
                   "user_add": "users", "user_delete": "users",
                   "owner_transfer": "users"}
 
@@ -968,55 +969,11 @@ def _settings_return(pane):
 @login_required
 def settings():
     db = get_db()
-    s = get_settings()
     if request.method == "POST":
         check_csrf()
-        action = request.form.get("action", "smtp")
+        action = request.form.get("action", "")
 
-        if action == "smtp":
-            try:
-                port = int((request.form.get("smtp_port") or "").strip() or 0) or None
-            except ValueError:
-                flash("Port must be a number.", "danger")
-                return _settings_return("smtp")
-            sec = (request.form.get("smtp_security") or "starttls").strip()
-            sec = sec if sec in SECURITY_CHOICES else "starttls"
-            try:
-                max_mb = max(1, int((request.form.get("max_attach_mb") or "25").strip()))
-            except ValueError:
-                max_mb = 25
-            fields = {
-                "smtp_host": (request.form.get("smtp_host") or "").strip() or None,
-                "smtp_port": port,
-                "smtp_security": sec,
-                "smtp_username": (request.form.get("smtp_username") or "").strip() or None,
-                "default_from": (request.form.get("default_from") or "").strip() or None,
-                "from_name": (request.form.get("from_name") or "").strip() or None,
-                "allowed_from": (request.form.get("allowed_from") or "").strip() or None,
-                "max_attach_mb": max_mb,
-            }
-            db.execute(
-                "UPDATE settings SET smtp_host=:smtp_host, smtp_port=:smtp_port, "
-                "smtp_security=:smtp_security, smtp_username=:smtp_username, "
-                "default_from=:default_from, from_name=:from_name, "
-                "allowed_from=:allowed_from, max_attach_mb=:max_attach_mb WHERE id=1", fields)
-            new_pw = request.form.get("smtp_password") or ""
-            if request.form.get("smtp_password_clear") == "1":
-                db.execute("UPDATE settings SET smtp_password_enc=NULL WHERE id=1")
-            elif new_pw:
-                db.execute("UPDATE settings SET smtp_password_enc=? WHERE id=1", (encrypt(new_pw),))
-            db.commit()
-            audit("smtp settings updated")
-            flash("SMTP settings saved.", "success")
-
-        elif action == "regen_key":
-            db.execute("UPDATE settings SET api_key_enc=? WHERE id=1",
-                       (encrypt(secrets.token_urlsafe(36)),))
-            db.commit()
-            audit("api key regenerated")
-            flash("A new API key was generated. Update it in the TSP app.", "success")
-
-        elif action == "password":
+        if action == "password":
             a = current_user()
             cur = request.form.get("current_password") or ""
             new = request.form.get("new_password") or ""
@@ -1132,28 +1089,7 @@ def settings():
             else:
                 flash("Login bot protection saved.", "success")
 
-        elif action == "test":
-            to = (request.form.get("test_to") or "").strip()
-            if not to:
-                flash("Enter a recipient for the test email.", "danger")
-            else:
-                ok, err, meta = deliver(s, {
-                    "to": [to],
-                    "subject": "TS Pro Relay test email",
-                    "text": "This is a test message from your TSP email relay. "
-                            "If you received it, the relay is configured correctly.",
-                })
-                add_log("sent" if ok else "failed", from_email=meta["from_email"],
-                        to_csv=meta["to_csv"], subject=meta["subject"],
-                        recipients=meta["recipients"],
-                        error=meta.get("detail") or err or "",
-                        source_ip="(relay UI test)")
-                # The operator sees the full SMTP detail here; API callers
-                # only ever get the generic message.
-                flash(f"Test email sent to {to}." if ok
-                      else f"Test failed: {meta.get('detail') or err}",
-                      "success" if ok else "danger")
-        return _settings_return(SETTINGS_PANES.get(action, "smtp"))
+        return _settings_return(SETTINGS_PANES.get(action, "account"))
 
     ctx = _ui_context()
     if not ctx["locked"]:
@@ -1161,6 +1097,98 @@ def settings():
     # Until the seeded password is changed, Settings is the only page, and
     # the dialog opens on the account section with nothing behind it.
     return render_template("settings.html", **ctx)
+
+
+# --------------------------------------------------------------------------
+# SMTP delivery, API key and Send a test: one page each in the sidebar
+# --------------------------------------------------------------------------
+@app.route("/smtp", methods=["GET", "POST"])
+@login_required
+def smtp():
+    if request.method == "POST":
+        check_csrf()
+        db = get_db()
+        try:
+            port = int((request.form.get("smtp_port") or "").strip() or 0) or None
+        except ValueError:
+            flash("Port must be a number.", "danger")
+            return redirect(url_for("smtp"))
+        sec = (request.form.get("smtp_security") or "starttls").strip()
+        sec = sec if sec in SECURITY_CHOICES else "starttls"
+        try:
+            max_mb = max(1, int((request.form.get("max_attach_mb") or "25").strip()))
+        except ValueError:
+            max_mb = 25
+        fields = {
+            "smtp_host": (request.form.get("smtp_host") or "").strip() or None,
+            "smtp_port": port,
+            "smtp_security": sec,
+            "smtp_username": (request.form.get("smtp_username") or "").strip() or None,
+            "default_from": (request.form.get("default_from") or "").strip() or None,
+            "from_name": (request.form.get("from_name") or "").strip() or None,
+            "allowed_from": (request.form.get("allowed_from") or "").strip() or None,
+            "max_attach_mb": max_mb,
+        }
+        db.execute(
+            "UPDATE settings SET smtp_host=:smtp_host, smtp_port=:smtp_port, "
+            "smtp_security=:smtp_security, smtp_username=:smtp_username, "
+            "default_from=:default_from, from_name=:from_name, "
+            "allowed_from=:allowed_from, max_attach_mb=:max_attach_mb WHERE id=1", fields)
+        new_pw = request.form.get("smtp_password") or ""
+        if request.form.get("smtp_password_clear") == "1":
+            db.execute("UPDATE settings SET smtp_password_enc=NULL WHERE id=1")
+        elif new_pw:
+            db.execute("UPDATE settings SET smtp_password_enc=? WHERE id=1", (encrypt(new_pw),))
+        db.commit()
+        audit("smtp settings updated")
+        flash("SMTP settings saved.", "success")
+        return redirect(url_for("smtp"))
+    return render_template("smtp.html", **_ui_context())
+
+
+@app.route("/api-key", methods=["GET", "POST"])
+@login_required
+def api_key():
+    if request.method == "POST":
+        check_csrf()
+        db = get_db()
+        db.execute("UPDATE settings SET api_key_enc=? WHERE id=1",
+                   (encrypt(secrets.token_urlsafe(36)),))
+        db.commit()
+        audit("api key regenerated")
+        flash("A new API key was generated. Update it in the TSP app.", "success")
+        return redirect(url_for("api_key"))
+    return render_template("api_key.html", **_ui_context())
+
+
+@app.route("/test", methods=["GET", "POST"])
+@login_required
+def send_test():
+    if request.method == "POST":
+        check_csrf()
+        s = get_settings()
+        to = (request.form.get("test_to") or "").strip()
+        if not to:
+            flash("Enter a recipient for the test email.", "danger")
+        else:
+            ok, err, meta = deliver(s, {
+                "to": [to],
+                "subject": "TS Pro Relay test email",
+                "text": "This is a test message from your TSP email relay. "
+                        "If you received it, the relay is configured correctly.",
+            })
+            add_log("sent" if ok else "failed", from_email=meta["from_email"],
+                    to_csv=meta["to_csv"], subject=meta["subject"],
+                    recipients=meta["recipients"],
+                    error=meta.get("detail") or err or "",
+                    source_ip="(relay UI test)")
+            # The operator sees the full SMTP detail here; API callers
+            # only ever get the generic message.
+            flash(f"Test email sent to {to}." if ok
+                  else f"Test failed: {meta.get('detail') or err}",
+                  "success" if ok else "danger")
+        return redirect(url_for("send_test"))
+    return render_template("send_test.html", **_ui_context())
 
 
 @app.get("/logs")

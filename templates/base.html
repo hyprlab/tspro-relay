@@ -33,10 +33,22 @@
         <span class="side-item-label">Transaction Log</span>
         {% if stats and stats['failed'] %}<span class="nav-badge nav-badge-danger" title="Failed sends in the log">{{ stats['failed'] }}</span>{% endif %}
       </a>
-      <button type="button" class="side-item" data-open-settings="test">
+      <a href="{{ url_for('smtp') }}" class="side-item{% if active == 'smtp' %} is-active{% endif %}"
+         {% if active == 'smtp' %}aria-current="page"{% endif %}>
+        <span class="side-item-icon">{{ icon('server') }}</span>
+        <span class="side-item-label">SMTP delivery</span>
+        {% if s and not s['smtp_host'] %}<span class="side-item-pip" title="Not set up"></span>{% endif %}
+      </a>
+      <a href="{{ url_for('api_key') }}" class="side-item{% if active == 'api_key' %} is-active{% endif %}"
+         {% if active == 'api_key' %}aria-current="page"{% endif %}>
+        <span class="side-item-icon">{{ icon('key') }}</span>
+        <span class="side-item-label">API key</span>
+      </a>
+      <a href="{{ url_for('send_test') }}" class="side-item{% if active == 'send_test' %} is-active{% endif %}"
+         {% if active == 'send_test' %}aria-current="page"{% endif %}>
         <span class="side-item-icon">{{ icon('send') }}</span>
         <span class="side-item-label">Send a test</span>
-      </button>
+      </a>
     </nav>
 
     <div class="sidebar-footer">
@@ -44,11 +56,11 @@
       {# At a glance: is there somewhere to deliver to, and is the sign-in
          page protected. Each row opens its section in Settings. #}
       <div class="status-card" role="group" aria-label="Relay status">
-        <button type="button" class="status-row" data-open-settings="smtp">
+        <a class="status-row" href="{{ url_for('smtp') }}">
           <span class="status-dot {{ 'is-ok' if s['smtp_host'] else 'is-warn' }}"></span>
           <span class="status-key">SMTP</span>
           <span class="status-val" title="{{ s['smtp_host'] or 'Not set up' }}">{{ s['smtp_host'] or 'Not set up' }}</span>
-        </button>
+        </a>
         <button type="button" class="status-row" data-open-settings="protection">
           <span class="status-dot {{ 'is-ok' if s['turnstile_enabled'] else 'is-off' }}"></span>
           <span class="status-key">Turnstile</span>

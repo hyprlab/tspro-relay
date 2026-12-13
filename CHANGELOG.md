@@ -7,7 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Changed
-- The sidebar no longer lists SMTP delivery, API key and Login protection: they are in Settings, opened from the gear button or the status card.
+- SMTP delivery, API key and Send a test are pages of their own in the sidebar, at /smtp, /api-key and /test, and are no longer sections of the Settings dialog.
+- Login protection is no longer listed in the sidebar: it stays in Settings, opened from the gear button or the status card.
 
 ## [2.0.1] - 2026-12-13
 
