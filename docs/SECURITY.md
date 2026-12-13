@@ -50,7 +50,7 @@ Only the latest release receives security fixes.
   as-is).
 - The API key is a plain bearer token with no replay protection: TLS
   end-to-end between the TSP app and the relay is what protects it.
-- Optionally enable **Cloudflare Turnstile** (Settings → Login bot
+- Optionally enable **Cloudflare Turnstile** (Settings → Login
   protection) to challenge the sign-in page. The relay needs outbound
   HTTPS to `challenges.cloudflare.com` for verification, and verifies the
   token's `hostname` matches this relay.

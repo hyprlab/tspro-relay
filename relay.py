@@ -57,6 +57,8 @@ DB_PATH = os.path.join(DATA_DIR, "relay.db")
 SECURITY_CHOICES = ("none", "starttls", "ssl")
 LOG_KEEP = 2000          # rows retained; older transactions are pruned
 LOG_PAGE = 200           # rows shown on the log page
+LOG_STATUSES = ("sent", "failed", "unauthorized", "rate_limited")
+SOURCE_URL = "https://github.com/hyprlab/tspro-relay"
 MAX_RECIPIENTS = 100     # per message — bounds spam amplification if the key leaks
 ERROR_CLIP = 300         # max chars of error detail stored in txn_log
 
@@ -818,12 +820,12 @@ def login():
         check_csrf()
         ip = _client_ip()
         if rate_count("login_fail", ip, LOGIN_WINDOW_S) >= LOGIN_MAX_FAILURES:
-            flash("Too many failed attempts — wait a minute and try again.", "danger")
+            flash("Too many failed attempts. Wait a minute and try again.", "danger")
             return render_template("login.html", turnstile=turnstile_active(s),
                                    turnstile_site_key=s["turnstile_site_key"]), 429
         if turnstile_active(s) and not verify_turnstile(
                 s, request.form.get("cf-turnstile-response", "")):
-            flash("Bot challenge failed — please try again.", "danger")
+            flash("The bot challenge failed. Please try again.", "danger")
             return render_template("login.html", turnstile=turnstile_active(s),
                                    turnstile_site_key=s["turnstile_site_key"])
         a = get_admin()
@@ -859,6 +861,29 @@ def logout():
     return redirect(url_for("login"))
 
 
+# Settings live in a dialog over the signed-in pages. Each form names the
+# section it belongs to, and a save comes back to that section.
+SETTINGS_PANES = {"smtp": "smtp", "regen_key": "api-key", "test": "test",
+                  "turnstile": "protection", "password": "account"}
+
+
+def _ui_context():
+    """What every signed-in page needs to draw the shell: the sidebar's
+    status card and the Settings dialog."""
+    s = get_settings()
+    a = get_admin()
+    return {"s": s, "admin": a, "api_key": decrypt(s["api_key_enc"]),
+            "security_choices": SECURITY_CHOICES, "source_url": SOURCE_URL,
+            "locked": bool(a and a["must_change_password"])}
+
+
+def _settings_return(pane):
+    a = get_admin()
+    if a and a["must_change_password"]:
+        return redirect(url_for("settings", _anchor="account"))
+    return redirect(url_for("logs", _anchor=f"settings/{pane}"))
+
+
 @app.route("/settings", methods=["GET", "POST"])
 @login_required
 def settings():
@@ -873,7 +898,7 @@ def settings():
                 port = int((request.form.get("smtp_port") or "").strip() or 0) or None
             except ValueError:
                 flash("Port must be a number.", "danger")
-                return redirect(url_for("settings"))
+                return _settings_return("smtp")
             sec = (request.form.get("smtp_security") or "starttls").strip()
             sec = sec if sec in SECURITY_CHOICES else "starttls"
             try:
@@ -963,7 +988,7 @@ def settings():
             else:
                 ok, err, meta = deliver(s, {
                     "to": [to],
-                    "subject": "Trusted Servants Pro relay — test email",
+                    "subject": "TS Pro Relay test email",
                     "text": "This is a test message from your TSP email relay. "
                             "If you received it, the relay is configured correctly.",
                 })
@@ -977,26 +1002,38 @@ def settings():
                 flash(f"Test email sent to {to}." if ok
                       else f"Test failed: {meta.get('detail') or err}",
                       "success" if ok else "danger")
-        return redirect(url_for("settings"))
+        return _settings_return(SETTINGS_PANES.get(action, "smtp"))
 
-    return render_template("settings.html", s=s, api_key=decrypt(s["api_key_enc"]),
-                           admin=get_admin(), security_choices=SECURITY_CHOICES)
+    ctx = _ui_context()
+    if not ctx["locked"]:
+        return redirect(url_for("logs", _anchor="settings"))
+    # Until the seeded password is changed, Settings is the only page, and
+    # the dialog opens on the account section with nothing behind it.
+    return render_template("settings.html", **ctx)
 
 
 @app.get("/logs")
 @login_required
 def logs():
-    rows = get_db().execute(
-        "SELECT * FROM txn_log ORDER BY id DESC LIMIT ?", (LOG_PAGE,)).fetchall()
+    status = request.args.get("status", "")
+    status = status if status in LOG_STATUSES else ""
+    if status:
+        rows = get_db().execute(
+            "SELECT * FROM txn_log WHERE status=? ORDER BY id DESC LIMIT ?",
+            (status, LOG_PAGE)).fetchall()
+    else:
+        rows = get_db().execute(
+            "SELECT * FROM txn_log ORDER BY id DESC LIMIT ?", (LOG_PAGE,)).fetchall()
     stats = get_db().execute(
         "SELECT "
         " COUNT(*) AS total, "
         " SUM(status='sent') AS sent, "
         " SUM(status='failed') AS failed, "
-        " SUM(status='unauthorized') AS unauthorized "
+        " SUM(status='unauthorized') AS unauthorized, "
+        " SUM(status='rate_limited') AS rate_limited "
         "FROM txn_log").fetchone()
     return render_template("logs.html", rows=rows, stats=stats, shown=len(rows),
-                           page_size=LOG_PAGE)
+                           page_size=LOG_PAGE, status=status, **_ui_context())
 
 
 @app.post("/logs/clear")

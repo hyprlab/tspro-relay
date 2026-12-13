@@ -6,6 +6,27 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **Light and dark appearance.** The interface follows the device by
+  default; the sun and moon button in the account card, or Settings ›
+  Appearance, picks one for this browser.
+- **Filter the Transaction Log by status.** The Overview counts (Total,
+  Sent, Failed, Unauthorized, Rate limited) show only that status when
+  selected. Rate-limited sign-in attempts now have a count of their own.
+
+### Changed
+- **The interface is redesigned to match TS Pro**: the same typeface,
+  colors, sidebar, account card, buttons and status pills. Settings is
+  now a dialog over the log, with SMTP delivery, API key, Send a test,
+  Admin account, Login protection, Appearance and About sections; a save
+  returns to the section it came from. The sidebar shows whether SMTP is
+  set up and whether Turnstile is on.
+- Confirmations (clearing the log, generating a new API key) use the
+  relay's own dialog, and messages appear as notices in the corner.
+- The sign-in page has the TS Pro split layout, and the relay has its own
+  logo, favicon and home-screen icon: the TS Pro mark in gold.
+- The test email's subject is now "TS Pro Relay test email".
+
 ## [1.0.0] - 2026-12-12
 
 ### Security

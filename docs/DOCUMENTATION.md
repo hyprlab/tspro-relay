@@ -48,7 +48,7 @@ In the portal: **Settings → Domain / Email**
 
 1. **Sending method** → *API relay (HTTPS)*
 2. **Relay URL** → `https://relay.example.com`
-3. **Relay API key** → the key from the relay's Settings page
+3. **Relay API key** → the key from the relay's **Settings → API key**
 4. **From email / From name** → your sender identity
 5. **Save Email Settings**, then **Send Test**. The result also lands in
    the relay's Transaction Log.
@@ -67,8 +67,8 @@ In the portal: **Settings → Domain / Email**
 | `RELAY_DATA_DIR` | | `/data` | Where `relay.db` lives. |
 
 Everything else (SMTP host/port/security/credentials, API key, allowed
-senders, attachment limit, Turnstile keys) is managed from the
-**Settings** page.
+senders, attachment limit, Turnstile keys) is managed in the relay's
+**Settings** dialog (the gear in the account card).
 
 ## Upgrading
 

@@ -1,0 +1,18 @@
+{# One confirm dialog for every <form data-confirm>, in place of the
+   browser's own. app.js fills in the title, message and button label. #}
+<div class="modal modal-confirm" id="confirm-modal" aria-hidden="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
+    <div class="confirm-body">
+      <span class="confirm-icon">{{ icon('alert-triangle') }}</span>
+      <div>
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p id="confirm-msg"></p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok">Confirm</button>
+    </div>
+  </div>
+</div>

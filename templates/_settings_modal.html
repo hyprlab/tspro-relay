@@ -1,0 +1,278 @@
+{# Settings, as a dialog over the page, the way TS Pro does it: the
+   sections listed on the left, the open one on the right. Every form posts
+   to /settings, which comes back to the same section. While the seeded
+   admin password is still in use the dialog is locked open on Admin
+   account (app.js reads data-locked). #}
+{% set _settings_nav = [
+  ('Relay', [
+    ('smtp', 'SMTP delivery', 'server'),
+    ('api-key', 'API key', 'key'),
+    ('test', 'Send a test', 'send'),
+  ]),
+  ('Security', [
+    ('account', 'Admin account', 'user'),
+    ('protection', 'Login protection', 'shield'),
+  ]),
+  ('Interface', [
+    ('appearance', 'Appearance', 'sun'),
+  ]),
+  ('', [
+    ('about', 'About', 'info'),
+  ]),
+] %}
+<div class="modal modal-settings" id="settings-modal" aria-hidden="true"
+     data-default-pane="{{ 'account' if locked else 'smtp' }}"{% if locked %} data-locked{% endif %}>
+  <div class="modal-backdrop"{% if not locked %} data-close{% endif %}></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <nav class="settings-nav" aria-label="Settings sections">
+      <div class="settings-nav-head">
+        <h2 id="settings-modal-title">Settings</h2>
+        {% if not locked %}<button type="button" class="icon-btn settings-nav-close" data-close aria-label="Close">{{ icon('x') }}</button>{% endif %}
+      </div>
+      <div class="settings-tabs" role="tablist" aria-orientation="vertical">
+        {% for group, items in _settings_nav %}
+          {% if group %}<div class="settings-nav-group" role="presentation">{{ group }}</div>{% else %}<div class="settings-nav-sep" role="presentation"></div>{% endif %}
+          {% for key, label, ic in items %}
+          <button type="button" class="settings-tab" data-tab="{{ key }}" role="tab" aria-selected="false" aria-controls="pane-{{ key }}" id="tab-{{ key }}">
+            <span class="settings-tab-icon">{{ icon(ic) }}</span>
+            <span class="settings-tab-label">{{ label }}</span>
+            {% if key == 'smtp' and not s['smtp_host'] %}<span class="settings-tab-pip is-warn" title="Not set up"></span>{% endif %}
+            {% if key == 'account' and locked %}<span class="settings-tab-pip is-danger" title="Action required"></span>{% endif %}
+            <span class="settings-tab-chev">{{ icon('chevron-right') }}</span>
+          </button>
+          {% endfor %}
+        {% endfor %}
+      </div>
+    </nav>
+
+    <div class="settings-main">
+      <div class="settings-main-head">
+        <button type="button" class="icon-btn settings-back" aria-label="Back to the sections">{{ icon('arrow-left') }}</button>
+        <h2 class="settings-pane-title">Settings</h2>
+        {% if not locked %}<button type="button" class="icon-btn" data-close aria-label="Close">{{ icon('x') }}</button>{% endif %}
+      </div>
+      <div class="settings-body">
+
+        {# ── SMTP delivery ───────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="smtp" id="pane-smtp" role="tabpanel" aria-labelledby="tab-smtp" data-title="SMTP delivery">
+          <form method="post" action="{{ url_for('settings') }}" class="form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="smtp">
+            <section class="card">
+              <div class="card-head">
+                <span class="card-head-icon">{{ icon('server') }}</span>
+                <div class="card-head-text">
+                  <h3>Mail server</h3>
+                  <p>The upstream server that delivers each message: the one the portal's host can't reach on its own.</p>
+                </div>
+              </div>
+              <div class="row row-host">
+                <label>SMTP host<input name="smtp_host" type="text" value="{{ s['smtp_host'] or '' }}" placeholder="smtp.example.com" autocomplete="off" spellcheck="false"></label>
+                <label>Port<input name="smtp_port" type="number" min="1" max="65535" value="{{ s['smtp_port'] or '' }}" placeholder="587"></label>
+              </div>
+              <div class="row">
+                <label>Username<input name="smtp_username" type="text" value="{{ s['smtp_username'] or '' }}" autocomplete="off" spellcheck="false"></label>
+                <label>Security
+                  <select name="smtp_security">
+                    {% for opt in security_choices %}
+                    <option value="{{ opt }}" {{ 'selected' if s['smtp_security'] == opt }}>{{ {'starttls': 'STARTTLS (port 587)', 'ssl': 'SSL/TLS (port 465)', 'none': 'None (plain text)'}[opt] }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+              </div>
+              <label>Password
+                <input name="smtp_password" type="password" autocomplete="new-password"
+                       placeholder="{{ 'Stored. Leave blank to keep it' if s['smtp_password_enc'] else 'SMTP password' }}">
+              </label>
+              {% if s['smtp_password_enc'] %}
+              <label class="check"><input type="checkbox" name="smtp_password_clear" value="1"><span>Remove the stored password</span></label>
+              {% endif %}
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <span class="card-head-icon">{{ icon('mail') }}</span>
+                <div class="card-head-text">
+                  <h3>Sender</h3>
+                  <p>Used when the portal doesn't name a sender, and the limits on what it may send.</p>
+                </div>
+              </div>
+              <div class="row">
+                <label>Default From email<input name="default_from" type="email" value="{{ s['default_from'] or '' }}" placeholder="noreply@example.com"></label>
+                <label>Default From name<input name="from_name" type="text" value="{{ s['from_name'] or '' }}" placeholder="Trusted Servants Pro"></label>
+              </div>
+              <label>
+                <span class="label-row">Allowed From <span class="label-opt">Optional</span></span>
+                <input name="allowed_from" type="text" value="{{ s['allowed_from'] or '' }}" placeholder="example.org, noreply@example.org" spellcheck="false">
+                <span class="field-hint">Sender addresses or domains, separated by commas. Leave it blank to accept any From.</span>
+              </label>
+              <label class="field-narrow">Max attachment size
+                <span class="input-suffix"><input name="max_attach_mb" type="number" min="1" max="200" value="{{ s['max_attach_mb'] or 25 }}"><span>MB</span></span>
+              </label>
+            </section>
+            <div class="form-actions"><button class="btn btn-primary">{{ icon('check') }}<span>Save SMTP settings</span></button></div>
+          </form>
+        </div>
+
+        {# ── API key ─────────────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="api-key" id="pane-api-key" role="tabpanel" aria-labelledby="tab-api-key" data-title="API key">
+          <section class="card">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('key') }}</span>
+              <div class="card-head-text">
+                <h3>Relay API key</h3>
+                <p>The shared secret the portal sends as a Bearer token. In TS Pro, paste it under <b>Settings › Domain / Email › Relay API key</b>.</p>
+              </div>
+            </div>
+            <div class="keyfield">
+              <input id="apiKey" type="password" value="{{ api_key }}" readonly spellcheck="false" aria-label="API key">
+              <button type="button" class="keyfield-btn" data-reveal="apiKey" aria-label="Show the key" title="Show">
+                <span class="when-hidden">{{ icon('eye') }}</span><span class="when-shown">{{ icon('eye-off') }}</span>
+              </button>
+              <button type="button" class="keyfield-btn" data-copy="apiKey" aria-label="Copy the key" title="Copy">
+                <span class="when-idle">{{ icon('copy') }}</span><span class="when-done">{{ icon('check') }}</span>
+              </button>
+            </div>
+          </section>
+          <section class="card card-danger">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('alert-triangle') }}</span>
+              <div class="card-head-text">
+                <h3>Generate a new key</h3>
+                <p>The current key stops working at once. The portal can't send until its stored key is updated to match.</p>
+              </div>
+            </div>
+            <form method="post" action="{{ url_for('settings') }}"
+                  data-confirm="The portal stops sending until you paste the new key into TS Pro."
+                  data-confirm-title="Generate a new API key?" data-confirm-ok="Generate new key">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="regen_key">
+              <button class="btn btn-danger-soft">{{ icon('refresh') }}<span>Generate new key</span></button>
+            </form>
+          </section>
+        </div>
+
+        {# ── Send a test ─────────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="test" id="pane-test" role="tabpanel" aria-labelledby="tab-test" data-title="Send a test">
+          <section class="card">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('send') }}</span>
+              <div class="card-head-text">
+                <h3>Send a test email</h3>
+                <p>Delivers a short message through the SMTP settings and records it in the Transaction Log.</p>
+              </div>
+            </div>
+            {% if not s['smtp_host'] %}
+            <div class="callout callout-warn">{{ icon('alert-triangle') }}<span>No SMTP host is set yet. Set one up under <button type="button" class="link-btn" data-open-settings="smtp">SMTP delivery</button> first.</span></div>
+            {% endif %}
+            <form method="post" action="{{ url_for('settings') }}" class="form inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="test">
+              <label class="grow">Recipient<input name="test_to" type="email" placeholder="you@example.com" required></label>
+              <button class="btn btn-primary">{{ icon('send') }}<span>Send test</span></button>
+            </form>
+          </section>
+        </div>
+
+        {# ── Admin account ───────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="account" id="pane-account" role="tabpanel" aria-labelledby="tab-account" data-title="Admin account">
+          {% if locked %}
+          <div class="callout callout-danger">{{ icon('lock') }}<span><b>Set a new password to continue.</b> This relay still uses the seeded admin password, so the rest of the interface stays locked until it is changed.</span></div>
+          {% endif %}
+          <form method="post" action="{{ url_for('settings') }}" class="form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="password">
+            <section class="card">
+              <div class="card-head">
+                <span class="card-head-icon">{{ icon('user') }}</span>
+                <div class="card-head-text">
+                  <h3>Sign-in credentials</h3>
+                  <p>The username and password for this relay's admin interface.</p>
+                </div>
+              </div>
+              <div class="row">
+                <label>Username<input name="username" type="text" value="{{ admin['username'] }}" autocomplete="username" spellcheck="false"></label>
+                <label>Current password<input name="current_password" type="password" autocomplete="current-password" required></label>
+              </div>
+              <div class="row">
+                <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="8" required><span class="field-hint">At least 8 characters.</span></label>
+                <label>Confirm new password<input name="confirm_password" type="password" autocomplete="new-password" minlength="8" required></label>
+              </div>
+            </section>
+            <div class="form-actions"><button class="btn btn-primary">{{ icon('check') }}<span>Update credentials</span></button></div>
+          </form>
+        </div>
+
+        {# ── Login protection ────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="protection" id="pane-protection" role="tabpanel" aria-labelledby="tab-protection" data-title="Login protection">
+          <form method="post" action="{{ url_for('settings') }}" class="form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="turnstile">
+            <section class="card">
+              <div class="card-head">
+                <span class="card-head-icon">{{ icon('shield') }}</span>
+                <div class="card-head-text">
+                  <h3>Cloudflare Turnstile</h3>
+                  <p>Puts a bot challenge on the sign-in page. Create a Turnstile widget in the Cloudflare dashboard, then paste its keys here.</p>
+                </div>
+                <span class="pill {{ 'pill-ok' if s['turnstile_enabled'] else 'pill-muted' }}">{{ 'On' if s['turnstile_enabled'] else 'Off' }}</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" name="turnstile_enabled" value="1" role="switch" {{ 'checked' if s['turnstile_enabled'] }}>
+                <span class="switch-track" aria-hidden="true"></span>
+                <span class="switch-text">Challenge sign-ins with Turnstile</span>
+              </label>
+              <div class="row">
+                <label>Site key<input name="turnstile_site_key" type="text" value="{{ s['turnstile_site_key'] or '' }}" placeholder="0x4AAAAAAA..." autocomplete="off" spellcheck="false"></label>
+                <label>Secret key
+                  <input name="turnstile_secret" type="password" autocomplete="new-password"
+                         placeholder="{{ 'Stored. Leave blank to keep it' if s['turnstile_secret_enc'] else '0x4AAAAAAA...' }}">
+                </label>
+              </div>
+              {% if s['turnstile_secret_enc'] %}
+              <label class="check"><input type="checkbox" name="turnstile_secret_clear" value="1"><span>Remove the stored secret key</span></label>
+              {% endif %}
+            </section>
+            <div class="form-actions"><button class="btn btn-primary">{{ icon('check') }}<span>Save login protection</span></button></div>
+          </form>
+        </div>
+
+        {# ── Appearance (this browser) ───────────────────────────── #}
+        <div class="settings-pane" data-pane="appearance" id="pane-appearance" role="tabpanel" aria-labelledby="tab-appearance" data-title="Appearance">
+          <section class="card">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('sun') }}</span>
+              <div class="card-head-text">
+                <h3>Light or dark</h3>
+                <p>Saved in this browser. Follow system matches the device and switches with it. The sun and moon button in the account card switches too.</p>
+              </div>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Light or dark">
+              <button type="button" role="radio" aria-checked="false" data-theme-pref="system">{{ icon('monitor') }}<span>Follow system</span></button>
+              <button type="button" role="radio" aria-checked="false" data-theme-pref="light">{{ icon('sun') }}<span>Light</span></button>
+              <button type="button" role="radio" aria-checked="false" data-theme-pref="dark">{{ icon('moon') }}<span>Dark</span></button>
+            </div>
+          </section>
+        </div>
+
+        {# ── About ───────────────────────────────────────────────── #}
+        <div class="settings-pane" data-pane="about" id="pane-about" role="tabpanel" aria-labelledby="tab-about" data-title="About">
+          <div class="about-pane">
+            <img class="about-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
+            <p class="about-name">TS Pro Relay</p>
+            <p>Version {{ app_version }}</p>
+            <p>The outbound email relay for Trusted Servants Pro: the portal posts each message over HTTPS and the relay delivers it over SMTP.</p>
+            <p>Free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a>. Built by <a href="https://hyprlab.co" target="_blank" rel="noopener">Hyprlab</a>.</p>
+            <div class="about-row">
+              <a class="btn" href="{{ source_url }}/releases/tag/v{{ app_version }}" target="_blank" rel="noopener">What's new in {{ app_version }}</a>
+              <a class="btn" href="{{ source_url }}" target="_blank" rel="noopener">{{ icon('github') }}<span>Source code</span></a>
+              <a class="btn" href="{{ source_url }}/issues" target="_blank" rel="noopener">Report an issue</a>
+            </div>
+            <p class="about-update">To update, run <code>docker compose pull &amp;&amp; docker compose up -d</code> on the server.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>

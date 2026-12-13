@@ -26,13 +26,14 @@ The relay ships a **web interface with a login** so an operator can set
 everything up without editing JSON or env files:
 
 - **Transaction Log**: every send (and unauthorized attempt) with
-  status, sender, recipients, subject, and any error. Counters for
-  total / sent / failed / unauthorized.
-- **Settings**: the upstream SMTP server, a one-click **API key**
-  (reveal / copy / regenerate), an allowed-sender allowlist, attachment
-  size limit, a **Send test email** button, optional **Cloudflare
-  Turnstile** bot protection on the login page, and the **admin
-  password**.
+  status, sender, recipients, subject, and any error, with counts for
+  each status that filter the log when selected.
+- **Settings**, a dialog over the log in the style of TS Pro: the
+  upstream SMTP server, a one-click **API key** (reveal / copy /
+  regenerate), an allowed-sender allowlist, attachment size limit, a
+  **Send a test** email, optional **Cloudflare Turnstile** bot
+  protection on the login page, the **admin password**, and light or
+  dark appearance.
 
 Configuration and the log are stored in a SQLite DB on the `./data`
 volume. The SMTP password and API key are encrypted at rest with a key
@@ -111,8 +112,8 @@ docker compose up -d
 ```
 
 The relay (UI + API) is now on **port 8026**. Open `http://<host>:8026`,
-sign in, and on **Settings** fill in your SMTP server and copy the API
-key.
+sign in, and in **Settings** fill in your SMTP server under **SMTP
+delivery** and copy the key from **API key**.
 
 > **Building from source instead?** Clone this repo and use
 > `image:` → `build: .` in the compose file, then

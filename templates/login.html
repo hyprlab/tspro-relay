@@ -1,40 +1,54 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon with context %}
 {% block title %}Sign in{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 {% block bare %}
-<div class="auth-wrap">
-  <div class="auth-card">
-    <div class="auth-brand">
-      <span class="auth-logo" role="img" aria-label="Trusted Servants Pro"
-            style="--logo: url('{{ static_url('img/logo_tspro_white.svg') }}');"></span>
-      <p class="auth-tag">Email Relay</p>
-      <p class="muted">Sign in to manage the relay</p>
+<div class="auth">
+  {# The brand side, as on the TS Pro sign-in page: a gradient field with
+     the mark in the middle. Drawn in CSS, so it costs no request. #}
+  <aside class="auth-hero" aria-hidden="true">
+    <div class="auth-hero-glow"></div>
+    <div class="auth-hero-inner">
+      <img class="auth-hero-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
+      <p class="auth-hero-name">TS Pro <span>Relay</span></p>
+      <p class="auth-hero-tag">Outbound email for Trusted Servants Pro</p>
     </div>
+  </aside>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="auth-head">
+        <img class="auth-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
+        <h1>Sign in</h1>
+        <p>Manage the TS Pro email relay.</p>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, msg in messages %}
-          <div class="flash flash-{{ cat }}">{{ msg }}</div>
+        <div class="callout callout-{{ 'danger' if cat == 'danger' else ('ok' if cat == 'success' else 'warn') }}" role="alert">
+          {{ icon('alert-circle' if cat == 'danger' else 'info') }}<span>{{ msg }}</span>
+        </div>
         {% endfor %}
-      {% endif %}
-    {% endwith %}
+      {% endwith %}
 
-    <form method="post" class="form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Username
-        <input name="username" type="text" autocomplete="username" autofocus required>
-      </label>
-      <label>Password
-        <input name="password" type="password" autocomplete="current-password" required>
-      </label>
-      {% if turnstile %}
-      <div class="cf-turnstile auth-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark"></div>
-      {% endif %}
-      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
-    </form>
-  </div>
+      <form method="post" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Username
+          <input name="username" type="text" autocomplete="username" autofocus required spellcheck="false">
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        {% if turnstile %}
+        <div class="cf-turnstile auth-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto"></div>
+        {% endif %}
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+      </form>
+    </div>
+    <p class="auth-foot">TS Pro Relay · v{{ app_version }}</p>
+  </main>
   {% if turnstile %}
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   {% endif %}
-  <p class="auth-foot muted">Trusted Servants Pro · outbound email relay · v{{ app_version }}</p>
 </div>
 {% endblock %}

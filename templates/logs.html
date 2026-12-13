@@ -1,27 +1,52 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon with context %}
 {% set active = 'logs' %}
-{% block content_class %}content-wide{% endblock %}
 {% block title %}Transaction Log{% endblock %}
 {% block heading %}Transaction Log{% endblock %}
-{% block topmeta %}
-  <form method="get" class="inline"><button class="btn btn-ghost" type="submit" title="Refresh">Refresh</button></form>
+{% block top_actions %}
+  <a class="btn" href="{{ url_for('logs', status=status or None) }}" title="Load the latest entries">{{ icon('refresh') }}<span>Refresh</span></a>
 {% endblock %}
 {% block content %}
+{% set _filters = [
+  ('', 'All', stats['total'] or 0, 'brand'),
+  ('sent', 'Sent', stats['sent'] or 0, 'ok'),
+  ('failed', 'Failed', stats['failed'] or 0, 'danger'),
+  ('unauthorized', 'Unauthorized', stats['unauthorized'] or 0, 'warn'),
+  ('rate_limited', 'Rate limited', stats['rate_limited'] or 0, 'warn'),
+] %}
+{% set _labels = {'sent': 'Sent', 'failed': 'Failed', 'unauthorized': 'Unauthorized', 'rate_limited': 'Rate limited'} %}
 
-<div class="stats">
-  <div class="stat"><span class="stat-num">{{ stats['total'] or 0 }}</span><span class="stat-label">Total</span></div>
-  <div class="stat stat-ok"><span class="stat-num">{{ stats['sent'] or 0 }}</span><span class="stat-label">Sent</span></div>
-  <div class="stat stat-fail"><span class="stat-num">{{ stats['failed'] or 0 }}</span><span class="stat-label">Failed</span></div>
-  <div class="stat stat-warn"><span class="stat-num">{{ stats['unauthorized'] or 0 }}</span><span class="stat-label">Unauthorized</span></div>
-</div>
+<section class="card">
+  <div class="card-head">
+    <span class="card-head-icon">{{ icon('activity') }}</span>
+    <div class="card-head-text"><h3>Overview</h3></div>
+    <span class="card-head-meta">Since the log was last cleared · select a tile to filter</span>
+  </div>
+  <div class="stats" role="navigation" aria-label="Filter the log by status">
+    {% for key, label, count, tone in _filters %}
+    <a class="stat stat-{{ tone }}{% if status == key %} is-active{% endif %}" href="{{ url_for('logs', status=key or None) }}"
+       title="{{ 'Show every transaction' if not key else 'Show only ' ~ label|lower }}"
+       {% if status == key %}aria-current="true"{% endif %}>
+      <span class="stat-label">{{ 'Total' if not key else label }}</span>
+      <span class="stat-value">{{ '{:,}'.format(count) }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
 
 <section class="card card-flush">
-  <div class="card-head card-head-split">
-    <span>Recent transactions <span class="muted smaller">(showing latest {{ shown }})</span></span>
-    {% if rows %}
-    <form method="post" action="{{ url_for('logs_clear') }}" data-confirm="Clear the entire transaction log? This cannot be undone.">
+  <div class="card-head">
+    <span class="card-head-icon">{{ icon('list') }}</span>
+    <div class="card-head-text">
+      <h3>{{ (_labels[status] ~ ' transactions') if status else 'Recent transactions' }}</h3>
+    </div>
+    {% if rows %}<span class="pill pill-muted">Latest {{ shown }}</span>{% endif %}
+    {% if stats['total'] %}
+    <form method="post" action="{{ url_for('logs_clear') }}" class="card-head-actions"
+          data-confirm="Every entry in the Transaction Log is deleted. This can't be undone."
+          data-confirm-title="Clear the Transaction Log?" data-confirm-ok="Clear log">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-ghost btn-sm" type="submit">Clear log</button>
+      <button class="btn btn-sm btn-danger-soft" type="submit">{{ icon('trash-2') }}<span>Clear log</span></button>
     </form>
     {% endif %}
   </div>
@@ -34,19 +59,28 @@
       </thead>
       <tbody>
       {% for r in rows %}
+        {% set st = r['status'] %}
         <tr>
-          <td class="nowrap mono">{{ r['ts'].replace('T',' ').replace('+00:00','') }}</td>
-          <td>
-            {% if r['status']=='sent' %}<span class="badge badge-ok">Sent</span>
-            {% elif r['status']=='failed' %}<span class="badge badge-fail">Failed</span>
-            {% elif r['status']=='unauthorized' %}<span class="badge badge-warn">Unauthorized</span>
-            {% elif r['status']=='rate_limited' %}<span class="badge badge-warn">Rate limited</span>
-            {% else %}<span class="badge">{{ r['status'] }}</span>{% endif %}
+          <td class="nowrap c-time">
+            <span class="ts-date">{{ r['ts'][:10] }}</span>
+            <span class="ts-time">{{ r['ts'][11:19] }}</span>
           </td>
-          <td class="trunc">{{ r['from_email'] or '—' }}</td>
-          <td class="trunc">{{ r['to_csv'] or '—' }}{% if r['recipients'] and r['recipients']>1 %} <span class="muted smaller">(+{{ r['recipients']-1 }})</span>{% endif %}</td>
-          <td class="trunc">{{ r['subject'] or '—' }}{% if r['attachments'] %} <span class="muted smaller">📎{{ r['attachments'] }}</span>{% endif %}</td>
-          <td class="detail muted smaller">{{ r['error'] or (r['source_ip'] or '') }}</td>
+          <td class="c-status">
+            {% if st == 'sent' %}<span class="pill pill-ok"><span class="dot"></span>Sent</span>
+            {% elif st == 'failed' %}<span class="pill pill-danger"><span class="dot"></span>Failed</span>
+            {% elif st in ('unauthorized', 'rate_limited') %}<span class="pill pill-warn"><span class="dot"></span>{{ _labels[st] }}</span>
+            {% else %}<span class="pill pill-muted">{{ st }}</span>{% endif %}
+          </td>
+          <td class="trunc c-from" data-label="From" title="{{ r['from_email'] or '' }}">{{ r['from_email'] or '' }}{% if not r['from_email'] %}<span class="none">None</span>{% endif %}</td>
+          <td class="trunc c-to" data-label="To" title="{{ r['to_csv'] or '' }}">
+            {{- r['to_csv'] or '' }}{% if not r['to_csv'] %}<span class="none">None</span>{% endif %}
+            {% if r['recipients'] and r['recipients'] > 1 %}<span class="chip">+{{ r['recipients'] - 1 }}</span>{% endif %}
+          </td>
+          <td class="trunc subj c-subj" title="{{ r['subject'] or '' }}">
+            {{- r['subject'] or '' }}{% if not r['subject'] %}<span class="none">None</span>{% endif %}
+            {% if r['attachments'] %}<span class="chip chip-icon" title="{{ r['attachments'] }} attachment{{ 's' if r['attachments'] != 1 }}">{{ icon('paperclip') }}{{ r['attachments'] }}</span>{% endif %}
+          </td>
+          <td class="detail c-detail{% if r['error'] and st != 'sent' %} is-error{% endif %}">{{ r['error'] or (r['source_ip'] or '') }}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -54,11 +88,17 @@
   </div>
   {% else %}
   <div class="empty">
-    <p>No transactions yet.</p>
-    <p class="muted smaller">Sends from the TSP app — and test emails from Settings — will appear here.</p>
+    <span class="empty-icon">{{ icon('inbox') }}</span>
+    {% if status %}
+    <p class="empty-title">No {{ _labels[status]|lower }} transactions</p>
+    <p>Nothing in the log has this status. <a href="{{ url_for('logs') }}">Show everything</a></p>
+    {% else %}
+    <p class="empty-title">No transactions yet</p>
+    <p>Sends from the portal, and test emails from Settings, appear here.</p>
+    <button type="button" class="btn" data-open-settings="test">{{ icon('send') }}<span>Send a test</span></button>
+    {% endif %}
   </div>
   {% endif %}
 </section>
-
-<p class="muted smaller auto-note">This page reflects the log at load time. Use <b>Refresh</b> to update.</p>
+<p class="page-note">{{ icon('info') }}<span>The log shows the moment the page loaded. Use Refresh for newer entries.</span></p>
 {% endblock %}
