@@ -50,7 +50,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("tsp-relay")
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 DATA_DIR = os.environ.get("RELAY_DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "relay.db")

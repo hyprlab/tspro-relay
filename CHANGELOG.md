@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.0.1] - 2026-12-13
+
 ### Changed
 - Settings and the log page say "TS Pro" where they said "the portal".
 
