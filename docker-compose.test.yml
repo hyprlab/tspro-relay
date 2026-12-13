@@ -2,7 +2,8 @@
 #   TSP app ──HTTP──▶ relay-test (UI + API) ──SMTP──▶ mailpit (sink)
 #
 # The relay is built from this repo. Its admin UI + API are bound to
-# localhost ONLY (not the LAN); the TSP app reaches it over the shared
+# localhost only, unless RELAY_TEST_BIND in .env.test says otherwise
+# (0.0.0.0 to reach it from the LAN); the TSP app reaches it over the shared
 # `tspro_default` docker network at http://relay-test:8000, and the relay
 # reaches mailpit at mailpit:1025. Mailpit's web inbox is also
 # localhost-only — the relay's own Transaction Log is the operator view.
@@ -27,7 +28,7 @@ services:
     volumes:
       - ./data-test:/data
     ports:
-      - "127.0.0.1:8026:8000"        # relay UI + API — localhost only
+      - "${RELAY_TEST_BIND:-127.0.0.1}:8026:8000"   # relay UI + API: localhost unless RELAY_TEST_BIND
     networks: [appnet]
     depends_on: [mailpit]
     restart: unless-stopped

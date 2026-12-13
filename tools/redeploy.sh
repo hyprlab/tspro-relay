@@ -2,7 +2,9 @@
 # Rebuild the local test stack from the working tree and restart it, so a
 # change can be tried at once: the relay on http://127.0.0.1:8026 and Mailpit,
 # which catches every message it sends, on http://127.0.0.1:8027. Both are
-# bound to localhost only. It publishes nothing.
+# bound to localhost only; set RELAY_TEST_BIND=0.0.0.0 in .env.test to reach
+# the relay from the LAN too (Mailpit stays on localhost). It publishes
+# nothing.
 #
 #   tools/redeploy.sh          # rebuild and restart
 #   tools/redeploy.sh down     # stop the stack
@@ -38,6 +40,10 @@ for _ in $(seq 1 30); do
     if curl -fsS http://127.0.0.1:8026/healthz >/dev/null 2>&1; then
         version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' relay.py)
         echo "Up: relay $version (working tree) on http://127.0.0.1:8026, Mailpit on http://127.0.0.1:8027"
+        bind=$(sed -n 's/^RELAY_TEST_BIND=//p' .env.test)
+        if [ -n "$bind" ] && [ "$bind" != 127.0.0.1 ]; then
+            echo "The relay also answers on the LAN (RELAY_TEST_BIND=$bind): http://$(hostname -I | awk '{print $1}'):8026"
+        fi
         echo "Sign in as admin / $(sed -n 's/^RELAY_ADMIN_PASSWORD=//p' .env.test)"
         exit 0
     fi
