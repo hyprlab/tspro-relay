@@ -1,6 +1,6 @@
 # Setup and configuration
 
-Installing is in the [README](../README.md#install). This page covers what
+Installing is in [INSTALLING.md](INSTALLING.md). This page covers what
 comes after: TLS, connecting the TSP app, the environment variables,
 upgrading, and the local test stack.
 

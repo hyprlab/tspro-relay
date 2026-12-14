@@ -5,6 +5,8 @@ this directory is listed below; `tools/check-docs.py` fails if one is not.
 
 | File | What is in it |
 | --- | --- |
+| [FEATURES.md](FEATURES.md) | Everything the relay does |
+| [INSTALLING.md](INSTALLING.md) | Installing with Docker Compose, step by step |
 | [DOCUMENTATION.md](DOCUMENTATION.md) | TLS, connecting the TSP app, environment variables, upgrading, the local test stack |
 | [API.md](API.md) | The JSON API TS Pro calls |
 | [SECURITY.md](SECURITY.md) | What the relay defends against, the operator checklist, and how to report a problem |
@@ -16,7 +18,8 @@ this directory is listed below; `tools/check-docs.py` fails if one is not.
 
 | What you have | Where it goes |
 | --- | --- |
-| Something every new operator needs to get running | The README's install steps, only if it can't wait until after the first start |
+| A feature worth listing | [FEATURES.md](FEATURES.md), and the README's list only if it is one of the main ones |
+| Something every new operator needs to get running | [INSTALLING.md](INSTALLING.md), only if it can't wait until after the first start |
 | How to set something up, configure or run it | [DOCUMENTATION.md](DOCUMENTATION.md) |
 | A change to the API the TSP app calls | [API.md](API.md) |
 | A defense, a security caveat, or an operator duty | [SECURITY.md](SECURITY.md) |
