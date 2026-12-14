@@ -2,8 +2,10 @@
 
 ## Reporting a problem
 
-Report security problems privately by email to hyprlab@proton.me. Please
-don't open a public issue.
+Report security problems privately, through GitHub's
+[private vulnerability reporting](https://github.com/hyprlab/tspro-relay/security/advisories/new)
+(Security, then "Report a vulnerability"), or by email to
+hyprlab@proton.me. Please don't open a public issue.
 
 Expect a reply within a week. A fix ships as an urgent patch release
 ([RELEASING.md](RELEASING.md#urgent-patches)), the reporter is credited in the
