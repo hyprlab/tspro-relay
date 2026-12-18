@@ -4,9 +4,10 @@
 #   tools/publish-image.sh 0.3.0     # pushes :0.3.0, :0.3 and :latest
 #
 # Builds from the tag, not the working tree, so what is pushed is exactly what
-# was released. linux/amd64 only: the host's buildx has no arm64 builder, and
-# switching to a multi-arch manifest changes what existing installs pull, so
-# it is the maintainer's decision, not a default.
+# was released. linux/amd64 only, built here (arm64 would be built on GitHub's
+# ARM runners, never here), and switching to a multi-arch manifest changes
+# what existing installs pull, so it is the maintainer's decision, not a
+# default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
