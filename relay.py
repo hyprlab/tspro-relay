@@ -108,6 +108,11 @@ class _Sha512Sessions(SecureCookieSessionInterface):
 app.session_interface = _Sha512Sessions()
 app.secret_key = _derive_key(b"relay-session")
 app.config.update(
+    # Named after the secret key, so each install has its own. Browsers share
+    # cookies between the ports of one host: under Flask's default name, any
+    # other app at the same address signed this one out when it set its own.
+    SESSION_COOKIE_NAME="tspr_session_"
+    + hashlib.blake2b(_SECRET.encode(), digest_size=4).hexdigest(),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     # HTTPS is expected in production (behind a reverse proxy). Allow plain

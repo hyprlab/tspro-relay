@@ -6,6 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+- The relay and another app at the same address on a different port no longer sign each other out. Everyone signs in once more after this update.
+
 ## [2.1.0] - 2026-12-13
 
 ### Changed
