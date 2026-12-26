@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.2.0] - 2026-12-26
+
 ### Added
 - `inline_images` on `POST /api/send`: pictures the HTML body names are sent inside the email, so the logos in TS Pro's emails show without being loaded from the web. A later version of TS Pro sends the field; emails from earlier ones are unchanged.
 
