@@ -35,6 +35,8 @@ TSP app  ──HTTPS──▶  TS Pro Relay  ──SMTP:587/465──▶  mail s
   ([API.md](API.md)).
 - Messages carry a plain-text body, an optional HTML body, a Reply-To and
   attachments.
+- Pictures an HTML body names, such as a logo, can travel inside the email, so
+  they show without being loaded from the web.
 - `GET /api/health` lets TS Pro check the relay URL and the API key behind its
   "Test connection" status without sending a message. `GET /healthz` is an
   unauthenticated liveness probe.

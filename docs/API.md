@@ -18,9 +18,18 @@ Header: `Authorization: Bearer <api-key>` · Body: JSON
   "reply_to_name": "Replies",
   "attachments": [
     {"filename": "doc.pdf", "mime_type": "application/pdf", "content_b64": "..."}
+  ],
+  "inline_images": [
+    {"src": "https://example.org/logo.png", "filename": "logo.png", "mime_type": "image/png", "content_b64": "..."}
   ]
 }
 ```
+
+`inline_images` (2.2.0 and later) puts pictures inside the email. `src` is the
+picture's address exactly as an `<img>` in `html` has it; the relay points it
+at the copy inside the message, so the picture shows without being loaded
+from the web. A picture `html` doesn't name is left out. They count toward the
+attachment size limit. Earlier relays ignore the field.
 
 `200 {"ok": true}` on success; otherwise `{"ok": false, "error": "..."}`
 with `401` (bad key), `403` (From not allowed), `413` (attachments or

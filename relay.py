@@ -31,7 +31,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from email.message import EmailMessage
-from email.utils import formataddr, parseaddr
+from email.utils import formataddr, make_msgid, parseaddr
 from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidTag
@@ -705,6 +705,47 @@ def _recipients(value):
     return [r.strip() for r in items if r and r.strip()]
 
 
+def _decoded(items, budget):
+    """The files of a payload list as (item, MIME type, bytes), and the bytes
+    left of ``budget``. Raises ValueError with the message for the caller."""
+    files = []
+    for item in items or []:
+        if not isinstance(item, dict) or not item.get("content_b64"):
+            continue
+        # Reject on the encoded length first so an oversized file is never
+        # decoded into memory (b64 inflates ~4/3 over the raw).
+        if (len(item["content_b64"]) * 3) // 4 - 3 > budget:
+            raise ValueError("Attachments exceed the relay size limit")
+        try:
+            blob = base64.b64decode(item["content_b64"])
+        except (ValueError, TypeError):
+            raise ValueError("An attachment was not valid base64") from None
+        budget -= len(blob)
+        if budget < 0:
+            raise ValueError("Attachments exceed the relay size limit")
+        mime = item.get("mime_type") or ""
+        files.append((item, mime if "/" in mime else "application/octet-stream", blob))
+    return files, budget
+
+
+def _add_html(msg, html, images, from_email):
+    """Add the HTML part. Each image it names by ``src`` goes inside the
+    message, so it shows without being loaded from the web."""
+    domain = (parseaddr(from_email)[1] or "").rpartition("@")[2] or "localhost"
+    inside = []
+    for item, mime, blob in images:
+        named = f'src="{item.get("src")}"'
+        if item.get("src") and mime.startswith("image/") and named in html:
+            cid = make_msgid(domain=domain)
+            html = html.replace(named, f'src="cid:{cid[1:-1]}"')
+            inside.append((cid, item.get("filename") or "image", mime, blob))
+    msg.add_alternative(html, subtype="html")
+    part = msg.get_body(("html",))
+    for cid, filename, mime, blob in inside:
+        part.add_related(blob, maintype="image", subtype=mime.partition("/")[2] or "png",
+                         cid=cid, filename=filename, disposition="inline")
+
+
 def deliver(s, payload):
     """Deliver one message described by ``payload`` using settings row ``s``.
 
@@ -735,29 +776,17 @@ def deliver(s, payload):
     reply_to = (payload.get("reply_to") or "").strip()
     if reply_to:
         msg["Reply-To"] = formataddr((payload.get("reply_to_name") or "", reply_to))
+    try:
+        budget = int(s["max_attach_mb"] or 25) * 1024 * 1024
+        images, budget = _decoded(payload.get("inline_images"), budget)
+        files, _left = _decoded(payload.get("attachments"), budget)
+    except ValueError as e:
+        return False, str(e), meta
+
     msg.set_content(payload.get("text") or "")
     if payload.get("html"):
-        msg.add_alternative(payload["html"], subtype="html")
-
-    max_bytes = int(s["max_attach_mb"] or 25) * 1024 * 1024
-    total = 0
-    for att in (payload.get("attachments") or []):
-        if not isinstance(att, dict) or not att.get("content_b64"):
-            continue
-        # Reject on the encoded length first so an oversized attachment
-        # is never decoded into memory (b64 inflates ~4/3 over the raw).
-        if total + (len(att["content_b64"]) * 3) // 4 - 3 > max_bytes:
-            return False, "Attachments exceed the relay size limit", meta
-        try:
-            blob = base64.b64decode(att["content_b64"])
-        except (ValueError, TypeError):
-            return False, "An attachment was not valid base64", meta
-        total += len(blob)
-        if total > max_bytes:
-            return False, "Attachments exceed the relay size limit", meta
-        mime = att.get("mime_type") or "application/octet-stream"
-        if "/" not in mime:
-            mime = "application/octet-stream"
+        _add_html(msg, payload["html"], images, from_email)
+    for att, mime, blob in files:
         maintype, _, subtype = mime.partition("/")
         msg.add_attachment(blob, maintype=maintype, subtype=subtype or "octet-stream",
                            filename=att.get("filename") or "attachment")
