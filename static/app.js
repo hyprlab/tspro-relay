@@ -127,7 +127,8 @@
     // On a phone the list and the section are two screens: the gear opens
     // the list, a named section opens straight onto it.
     if (phone && phone.matches && !explicit) settings.classList.remove("settings-show-pane");
-    var focusEl = pane ? $("input:not([type=hidden]):not([readonly]), select", pane) : null;
+    var focusEl = pane && $$("input:not([type=hidden]):not([readonly]), select", pane)
+      .filter(function (el) { return el.offsetParent !== null; })[0];
     openModal(settings, (phone && phone.matches) ? null : focusEl);
   }
 
@@ -235,11 +236,20 @@
     flash.classList.add("flash-hide");
     setTimeout(function () { flash.remove(); }, 260);
   }
-  $$(".flash").forEach(function (flash) {
+  function wireFlash(flash) {
     var close = $(".flash-close", flash);
     if (close) close.addEventListener("click", function () { dismiss(flash); });
     if (!flash.classList.contains("flash-danger")) setTimeout(function () { dismiss(flash); }, 5000);
-  });
+  }
+  $$(".flash").forEach(wireFlash);
+  // A failure that comes without a page load (account.js).
+  window.relayFlash = function (message) {
+    var flash = $("#flash-tpl").content.firstElementChild.cloneNode(true);
+    $(".flash-msg", flash).textContent = message;
+    $$(".flashes .flash-danger").forEach(dismiss);
+    wireFlash(flash);
+    $(".flashes").appendChild(flash);
+  };
 
   // Transitions only after the first paint, so nothing animates on load.
   requestAnimationFrame(function () { root.classList.add("ready"); });

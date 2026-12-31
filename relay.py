@@ -39,8 +39,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from flask import (Flask, flash, g, jsonify, redirect, render_template,
-                   request, session, url_for)
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
+                   render_template, request, session, url_for)
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -235,9 +235,15 @@ def init_db():
             must_change_password INTEGER NOT NULL DEFAULT 0,
             is_owner INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
-            session_key TEXT NOT NULL
+            session_key TEXT NOT NULL,
+            photo_tag TEXT
         );
         CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_owner ON users (is_owner) WHERE is_owner = 1;
+        -- Apart from users, whose rows are read on every page. photo_tag
+        -- there says whether there is one, and changes with it.
+        CREATE TABLE IF NOT EXISTS user_photos (
+            user_id INTEGER PRIMARY KEY, jpeg BLOB NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL, username TEXT, action TEXT NOT NULL,
@@ -249,15 +255,15 @@ def init_db():
     # /data volume persists across upgrades, so CREATE TABLE IF NOT
     # EXISTS won't backfill new columns). Mirrors the main app's
     # PRAGMA-driven ALTER TABLE pattern.
-    have = {r[1] for r in con.execute("PRAGMA table_info(settings)")}
-    for col, ddl in (
-        ("turnstile_enabled", "INTEGER NOT NULL DEFAULT 0"),
-        ("turnstile_site_key", "TEXT"),
-        ("turnstile_secret_enc", "TEXT"),
+    for table, col, ddl in (
+        ("settings", "turnstile_enabled", "INTEGER NOT NULL DEFAULT 0"),
+        ("settings", "turnstile_site_key", "TEXT"),
+        ("settings", "turnstile_secret_enc", "TEXT"),
+        ("users", "photo_tag", "TEXT"),
     ):
-        if col not in have:
+        if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
             try:
-                con.execute(f"ALTER TABLE settings ADD COLUMN {col} {ddl}")
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
             except sqlite3.OperationalError as e:
                 # init_db() runs at import time in every gunicorn worker,
                 # so two workers can race on the same ALTER. The loser
@@ -507,9 +513,20 @@ def login_required(view):
     def wrapped(*a, **kw):
         if not current_user():
             session.clear()
+            if from_script():
+                return refuse("You are signed out. Reload the page to sign in.", 401)
             return redirect(url_for("login", next=request.path))
         return view(*a, **kw)
     return wrapped
+
+
+def from_script():
+    """Whether account.js sent this request, which takes JSON answers."""
+    return "X-CSRF-Token" in request.headers
+
+
+def refuse(error, code=400):
+    return jsonify(ok=False, error=error), code
 
 
 def csrf_token():
@@ -527,7 +544,7 @@ class StaleForm(Exception):
 
 
 def check_csrf():
-    sent = request.form.get("csrf_token", "")
+    sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
     if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
         raise StaleForm()
 
@@ -536,6 +553,8 @@ def check_csrf():
 def _stale_form(_e):
     # Nothing is changed; the operator gets the page again with a fresh
     # token instead of a bare 400.
+    if from_script():
+        return refuse("This page is out of date. Reload it and try again.")
     flash("That page was out of date, so nothing was changed. Please try again.",
           "warning")
     if current_user():
@@ -561,7 +580,13 @@ def static_url(filename):
 @app.context_processor
 def _inject():
     return {"csrf_token": csrf_token, "client_ip": _client_ip,
-            "static_url": static_url, "app_version": __version__}
+            "static_url": static_url, "photo_url": photo_url,
+            "app_version": __version__}
+
+
+def photo_url(user):
+    """A new photo has a new tag, so browsers can keep each one for good."""
+    return url_for("photo", uid=user["id"], v=user["photo_tag"])
 
 
 def _parse_trusted_proxies():
@@ -662,10 +687,12 @@ def _force_password_change():
     (to change it) and sign out. API endpoints are unaffected (no session)."""
     if not session.get("uid"):
         return None
-    if request.endpoint in (None, "static", "settings", "logout"):
+    if request.endpoint in (None, "static", "settings", "logout", "photo"):
         return None
     a = current_user()
     if a and a["must_change_password"]:
+        if from_script():
+            return refuse("Change your temporary password first.", 403)
         flash("Change your temporary password before continuing.", "danger")
         return redirect(url_for("settings"))
     return None
@@ -1080,6 +1107,7 @@ def settings():
                 flash("You can't delete your own account. Another admin can.", "danger")
             else:
                 db.execute("DELETE FROM users WHERE id=? AND is_owner=0", (row["id"],))
+                db.execute("DELETE FROM user_photos WHERE user_id=?", (row["id"],))
                 db.commit()
                 audit(f"user deleted: {row['username']}")
                 flash(f"{row['username']} was deleted and signed out.", "success")
@@ -1131,6 +1159,84 @@ def settings():
     # Until the seeded password is changed, Settings is the only page, and
     # the dialog opens on the account section with nothing behind it.
     return render_template("settings.html", **ctx)
+
+
+# --------------------------------------------------------------------------
+# Account photos
+#
+# The browser crops and scales the photo before sending it (account.js), so
+# the relay needs no image library: it takes only a JPEG and reads its
+# dimensions, which keeps out scripts (SVG) and pictures that are small to
+# send but huge to draw.
+# --------------------------------------------------------------------------
+PHOTO_MAX_BYTES = 256 * 1024
+PHOTO_MAX_SIDE = 512
+# Tables (DHT, DAC, DQT, DRI), application data and comments.
+_JPEG_SEGMENTS = {0xC4, 0xCC, 0xDB, 0xDD, *range(0xE0, 0xF0), 0xFE}
+
+
+def jpeg_size(data):
+    """A JPEG's (width, height) from its frame header; None for anything
+    else, down to padding a browser would skip and so read a different header."""
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    at = 2
+    while at + 9 <= len(data) and data[at] == 0xFF:
+        marker = data[at + 1]
+        # SOF0 to SOF15, less the three of that range that aren't frames.
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return (int.from_bytes(data[at + 7:at + 9], "big"),
+                    int.from_bytes(data[at + 5:at + 7], "big"))
+        # Only the segments that may stand before the frame, each with a length.
+        if marker not in _JPEG_SEGMENTS:
+            return None
+        at += 2 + int.from_bytes(data[at + 2:at + 4], "big")
+    return None
+
+
+def _set_photo_tag(tag):
+    me = current_user()["id"]
+    get_db().execute("UPDATE users SET photo_tag=? WHERE id=?", (tag, me))
+    get_db().commit()
+    g.pop("user", None)
+
+
+@app.post("/account/photo")
+@login_required
+def photo_save():
+    """The JPEG is the request's body."""
+    check_csrf()
+    data = request.stream.read(PHOTO_MAX_BYTES + 1)
+    if len(data) > PHOTO_MAX_BYTES:
+        return refuse("That photo is too large.", 413)
+    size = jpeg_size(data)
+    if not size or not all(0 < side <= PHOTO_MAX_SIDE for side in size):
+        return refuse(f"The photo must be a JPEG of at most {PHOTO_MAX_SIDE} "
+                      f"by {PHOTO_MAX_SIDE} pixels.")
+    get_db().execute("INSERT OR REPLACE INTO user_photos (user_id, jpeg) VALUES (?, ?)",
+                     (current_user()["id"], data))
+    _set_photo_tag(hashlib.sha256(data).hexdigest()[:12])
+    return jsonify(ok=True, url=photo_url(current_user()))
+
+
+@app.post("/account/photo/delete")
+@login_required
+def photo_remove():
+    check_csrf()
+    get_db().execute("DELETE FROM user_photos WHERE user_id=?", (current_user()["id"],))
+    _set_photo_tag(None)
+    return jsonify(ok=True)
+
+
+@app.get("/users/<int:uid>/photo")
+@login_required
+def photo(uid):
+    row = get_db().execute("SELECT jpeg FROM user_photos WHERE user_id=?", (uid,)).fetchone()
+    if not row:
+        abort(404)
+    resp = Response(row["jpeg"], mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resp
 
 
 # --------------------------------------------------------------------------

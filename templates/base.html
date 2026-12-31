@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon with context %}
+{% from "_avatar.html" import avatar with context %}
 <!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -15,6 +16,7 @@
   <link rel="preload" href="{{ static_url('fonts/inter/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
   <script src="{{ static_url('app.js') }}" defer></script>
+  {% if me %}<script src="{{ static_url('account.js') }}" defer></script>{% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 {% if me %}
@@ -68,13 +70,12 @@
         </button>
       </div>
       {% endif %}
-      {% set _who = (me['username'] if me else 'admin') %}
       <div class="user-card">
-        <div class="user-card-who" title="Signed in as {{ _who }}">
-          <span class="avatar">{{ _who[:1]|upper }}</span>
+        <div class="user-card-who" title="Signed in as {{ me['username'] }}">
+          {{ avatar(me, mine=true) }}
           <span class="user-card-meta">
-            <span class="user-card-name">{{ _who }}</span>
-            <span class="user-card-role">{{ 'Owner' if me and me['is_owner'] else 'Admin' }}</span>
+            <span class="user-card-name">{{ me['username'] }}</span>
+            <span class="user-card-role">{{ 'Owner' if me['is_owner'] else 'Admin' }}</span>
           </span>
         </div>
         <button type="button" class="icon-btn user-card-btn" data-theme-toggle title="Light or dark" aria-label="Switch between light and dark">
@@ -125,6 +126,14 @@
     <button type="button" class="flash-close" aria-label="Dismiss">{{ icon('x') }}</button>
   </div>
   {% endfor %}
+  {# What app.js copies for a failure that comes without a page load. #}
+  <template id="flash-tpl">
+    <div class="flash flash-danger" role="alert">
+      <span class="flash-icon">{{ icon('alert-circle') }}</span>
+      <span class="flash-msg"></span>
+      <button type="button" class="flash-close" aria-label="Dismiss">{{ icon('x') }}</button>
+    </div>
+  </template>
 </div>
 {% endwith %}
 {% endif %}

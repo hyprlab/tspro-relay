@@ -54,12 +54,29 @@
           {% if locked %}
           <div class="callout callout-danger">{{ icon('lock') }}<span><b>Set a new password to continue.</b> Your account has a temporary password, so the rest of the interface stays locked until you change it.</span></div>
           {% endif %}
+          {% if not locked %}
+          <section class="card">
+            <div class="card-head">
+              <span class="card-head-icon">{{ icon('user') }}</span>
+              <div class="card-head-text">
+                <h3>Account photo</h3>
+                <p>Shown in the sidebar and in the list of users.</p>
+              </div>
+            </div>
+            <div class="photo-picker" id="photo-picker" data-save-url="{{ url_for('photo_save') }}" data-remove-url="{{ url_for('photo_remove') }}">
+              {{ avatar(me, mine=true, cls="avatar avatar-lg") }}
+              <button type="button" class="btn" data-photo-choose>Choose a photo</button>
+              <button type="button" class="btn" data-photo-clear{% if not me['photo_tag'] %} hidden{% endif %}>Remove</button>
+              <input type="file" accept="image/*" aria-label="Account photo" hidden>
+            </div>
+          </section>
+          {% endif %}
           <form method="post" action="{{ url_for('settings') }}" class="form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="password">
             <section class="card">
               <div class="card-head">
-                <span class="card-head-icon">{{ icon('user') }}</span>
+                <span class="card-head-icon">{{ icon('key') }}</span>
                 <div class="card-head-text">
                   <h3>Sign-in credentials</h3>
                   <p>The username and password you sign in with. Changing the password signs you out on every other device.</p>
@@ -92,7 +109,7 @@
             <ul class="user-list">
               {% for u in users %}
               <li class="user-row">
-                <span class="avatar">{{ u['username'][:1]|upper }}</span>
+                {{ avatar(u, mine=u['id'] == me['id']) }}
                 <span class="user-row-main">
                   <span class="user-row-name">
                     <span class="user-row-username" title="{{ u['username'] }}">{{ u['username'] }}</span>

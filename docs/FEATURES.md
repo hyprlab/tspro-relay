@@ -71,7 +71,9 @@ Each is a page of its own in the sidebar.
 
 Settings is a dialog opened from the gear in the account card.
 
-- **Your account**: change your username and password.
+- **Your account**: change your username and password, and set a photo, shown
+  in the sidebar and in the list of users. The browser crops and shrinks it
+  before sending it.
 - **Users**: everyone who can sign in. New users get a starting password,
   which they are asked to change at their first sign-in unless that is
   unticked. Every user is an admin. One of them is the owner, whose account

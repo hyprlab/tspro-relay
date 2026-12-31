@@ -6,6 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **Account photo.** Settings › Your account sets a photo for your account, shown in the sidebar and in the list of users in place of the initial. The browser crops and shrinks it before sending it.
+
 ### Changed
 - Sign out asks first, in a small box above the account card, as it sits next to the Settings button.
 
