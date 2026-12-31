@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.3.0] - 2026-12-31
+
 ### Added
 - **Two-factor sign-in.** Signing in can ask for a code from an authenticator app after the password, as in TS Pro. Set it up in Settings › Two-factor, which also gives ten recovery codes that each work once.
 - New users, and the owner of a new install, must have two-factor and set it up at their first sign-in. Existing accounts stay as they are until someone turns it on. Whoever has it can't turn it off.
