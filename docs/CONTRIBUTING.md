@@ -105,7 +105,7 @@ release record: GitHub release bodies are generated from it.
 
 ## Code
 
-- Match what is there: one `relay.py`, server-rendered templates, one
+- Match what is there: one `relay.py` (and `totp.py` for its codes), server-rendered templates, one
   `static/app.js`. JSON routes answer `{"ok": false, "error": "..."}`; errors
   from the upstream SMTP server stay out of API responses and go to the
   Transaction Log.

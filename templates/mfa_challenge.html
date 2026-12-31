@@ -1,0 +1,15 @@
+{% extends "_auth.html" %}
+{% block title %}Two-factor sign-in{% endblock %}
+{% block auth_title %}Enter your code{% endblock %}
+{% block auth_lead %}From your authenticator app. If you lost it, enter one of your recovery codes instead.{% endblock %}
+{% block auth_form %}
+      <form method="post" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Code
+          {# Six digits, or an XXXXX-XXXXX recovery code. #}
+          <input class="mfa-code" name="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="11" autofocus required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+        <a class="auth-link" href="{{ url_for('login') }}">Cancel</a>
+      </form>
+{% endblock %}

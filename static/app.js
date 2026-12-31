@@ -212,9 +212,11 @@
   });
   $$("button[data-copy]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var input = document.getElementById(btn.dataset.copy);
-      if (!input || !navigator.clipboard) return;
-      navigator.clipboard.writeText(input.value).then(function () {
+      var el = document.getElementById(btn.dataset.copy);
+      if (!el || !navigator.clipboard) return;
+      // A field, or a list of recovery codes.
+      var text = el.matches("ul") ? $$("li", el).map(function (li) { return li.textContent; }).join("\n") : el.value;
+      navigator.clipboard.writeText(text).then(function () {
         btn.classList.add("is-done");
         btn.title = "Copied";
         setTimeout(function () { btn.classList.remove("is-done"); btn.title = "Copy"; }, 1600);
@@ -242,11 +244,13 @@
     if (!flash.classList.contains("flash-danger")) setTimeout(function () { dismiss(flash); }, 5000);
   }
   $$(".flash").forEach(wireFlash);
-  // A failure that comes without a page load (account.js).
+  // A failure that comes without a page load (account.js), in place of the one
+  // before it. Without a message, that one only goes.
   window.relayFlash = function (message) {
+    $$(".flashes .flash-danger").forEach(dismiss);
+    if (!message) return;
     var flash = $("#flash-tpl").content.firstElementChild.cloneNode(true);
     $(".flash-msg", flash).textContent = message;
-    $$(".flashes .flash-danger").forEach(dismiss);
     wireFlash(flash);
     $(".flashes").appendChild(flash);
   };

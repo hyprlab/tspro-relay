@@ -21,6 +21,7 @@ import functools
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import os
 import secrets
@@ -34,6 +35,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid, parseaddr
 from urllib.parse import urlsplit
 
+import click
 from cryptography.exceptions import InvalidTag
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
@@ -43,6 +45,8 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for)
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import totp
 
 logging.basicConfig(
     level=os.environ.get("RELAY_LOG_LEVEL", "INFO").upper(),
@@ -65,6 +69,14 @@ ERROR_CLIP = 300         # max chars of error detail stored in txn_log
 # Rate limits (per client IP, sliding window).
 LOGIN_MAX_FAILURES = 5   # failed logins allowed per LOGIN_WINDOW_S
 LOGIN_WINDOW_S = 60
+# Wrong two-factor codes, per account as well: six digits can be guessed, and
+# X-Forwarded-For lets a client look like many (see _client_ip).
+MFA_MAX_FAILURES = 10
+MFA_WINDOW_S = 15 * 60
+MFA_ISSUER = "TS Pro Relay"
+# How long the step between the password and the code is good for: enough to
+# fetch a phone, too short for someone else to finish it later.
+MFA_PENDING_S = 600
 SEND_PER_HOUR = int(os.environ.get("RELAY_SEND_PER_HOUR", "60") or 0)  # 0 disables
 
 app = Flask(__name__)
@@ -236,7 +248,10 @@ def init_db():
             is_owner INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             session_key TEXT NOT NULL,
-            photo_tag TEXT
+            photo_tag TEXT,
+            mfa_required INTEGER NOT NULL DEFAULT 0,
+            mfa_secret_enc TEXT,
+            mfa_recovery_json TEXT
         );
         CREATE UNIQUE INDEX IF NOT EXISTS idx_users_one_owner ON users (is_owner) WHERE is_owner = 1;
         -- Apart from users, whose rows are read on every page. photo_tag
@@ -260,6 +275,9 @@ def init_db():
         ("settings", "turnstile_site_key", "TEXT"),
         ("settings", "turnstile_secret_enc", "TEXT"),
         ("users", "photo_tag", "TEXT"),
+        ("users", "mfa_required", "INTEGER NOT NULL DEFAULT 0"),
+        ("users", "mfa_secret_enc", "TEXT"),
+        ("users", "mfa_recovery_json", "TEXT"),
     ):
         if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
             try:
@@ -294,7 +312,9 @@ def init_db():
             (587, "starttls", 25, encrypt(secrets.token_urlsafe(36))),
         )
     _reencrypt_legacy_secrets(con)
-    # Seed the admin from env (first boot only).
+    # Seed the admin from env (first boot only). A new install's owner must
+    # have two-factor; an account from an earlier release is left as it is.
+    seeded = 0
     if not con.execute("SELECT 1 FROM admin WHERE id=1").fetchone():
         user = (os.environ.get("RELAY_ADMIN_USER", "").strip() or "admin")
         pw = (os.environ.get("RELAY_ADMIN_PASSWORD", "").strip() or "admin")
@@ -303,21 +323,21 @@ def init_db():
             log.warning("RELAY_ADMIN_PASSWORD is not set — seeding a locked "
                         "admin/admin account; the UI will force a password "
                         "change at first login")
-        con.execute(
+        seeded = con.execute(
             "INSERT OR IGNORE INTO admin "
             "(id, username, password_hash, must_change_password) "
             "VALUES (1, ?, ?, ?)",
-            (user, generate_password_hash(pw), must_change))
+            (user, generate_password_hash(pw), must_change)).rowcount
     # Up to 1.0 the single account lived in `admin`, which allows one row.
     # It becomes the owner in `users`, once: a single INSERT ... SELECT, so
     # two workers booting together can't both copy it.
     con.execute(
         "INSERT OR IGNORE INTO users (id, username, password_hash, "
-        "must_change_password, is_owner, created_at, session_key) "
-        "SELECT id, username, password_hash, must_change_password, 1, ?, ? "
+        "must_change_password, is_owner, created_at, session_key, mfa_required) "
+        "SELECT id, username, password_hash, must_change_password, 1, ?, ?, ? "
         "FROM admin WHERE id=1 AND NOT EXISTS (SELECT 1 FROM users)",
         (datetime.now(timezone.utc).isoformat(timespec="seconds"),
-         secrets.token_urlsafe(24)))
+         secrets.token_urlsafe(24), seeded))
     con.commit()
     con.close()
 
@@ -418,16 +438,19 @@ def get_settings():
     return get_db().execute("SELECT * FROM settings WHERE id=1").fetchone()
 
 
+def session_user(uid, key):
+    """The account a session names, or None when the session names none, the
+    account was deleted, or its password has changed since."""
+    if not uid or not key:
+        return None
+    row = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    return row if row and hmac.compare_digest(key, row["session_key"]) else None
+
+
 def current_user():
-    """The signed-in account, or None when there is no session, the account
-    was deleted, or its password changed since this session signed in."""
+    """The signed-in account, or None."""
     if "user" not in g:
-        g.user = None
-        uid, key = session.get("uid"), session.get("sk")
-        if uid and key:
-            row = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-            if row and hmac.compare_digest(key, row["session_key"]):
-                g.user = row
+        g.user = session_user(session.get("uid"), session.get("sk"))
     return g.user
 
 
@@ -581,6 +604,7 @@ def static_url(filename):
 def _inject():
     return {"csrf_token": csrf_token, "client_ip": _client_ip,
             "static_url": static_url, "photo_url": photo_url,
+            "mfa_state": mfa_state, "recovery_codes_left": recovery_codes_left,
             "app_version": __version__}
 
 
@@ -643,7 +667,6 @@ def verify_turnstile(s, token):
     (network, malformed response) so a broken challenge can't be used
     to bypass the gate — except that callers only invoke this when the
     challenge is active in the first place."""
-    import json
     import urllib.parse
     import urllib.request
     if not token:
@@ -711,6 +734,8 @@ def _security_headers(resp):
                            "script-src 'self' https://challenges.cloudflare.com")
                + "; frame-src https://challenges.cloudflare.com")
     resp.headers["Content-Security-Policy"] = csp
+    if (request.endpoint or "").startswith("mfa_"):
+        resp.headers["Cache-Control"] = "no-store"  # secrets and recovery codes
     return resp
 
 
@@ -946,6 +971,53 @@ def index():
     return redirect(url_for("logs" if session.get("uid") else "login"))
 
 
+def sign_in_wait(ip, uid=0):
+    """The message for someone who has failed too often, or None."""
+    if rate_count("login_fail", ip, LOGIN_WINDOW_S) >= LOGIN_MAX_FAILURES:
+        return "Too many failed attempts. Wait a minute and try again."
+    if uid and rate_count("mfa_fail", str(uid), MFA_WINDOW_S) >= MFA_MAX_FAILURES:
+        return "Too many wrong codes. Wait 15 minutes and try again."
+    return None
+
+
+def sign_in_failed(ip):
+    rate_record("login_fail", ip)
+    if rate_count("login_fail", ip, LOGIN_WINDOW_S) >= LOGIN_MAX_FAILURES:
+        add_log("rate_limited",
+                error=f"Login throttled after {LOGIN_MAX_FAILURES} failures",
+                source_ip=ip)
+
+
+def begin_sign_in(user, nxt):
+    """Where someone goes who has shown they have the password: into the
+    relay, or to their second factor or its setup first. The failure count
+    stays until then, so a stolen password can't clear it."""
+    state = mfa_state(user)
+    if state == "off":
+        return finish_sign_in(user, nxt)
+    session.clear()
+    session["mfa"] = {"uid": user["id"], "sk": user["session_key"],
+                      "ts": time.time(), "next": nxt}
+    return redirect(url_for("mfa_challenge" if state == "on" else "mfa_setup"))
+
+
+def finish_sign_in(user, nxt):
+    """Start the real session, once every step is done."""
+    session.clear()
+    session["uid"] = user["id"]
+    session["sk"] = user["session_key"]
+    csrf_token()
+    rate_clear("login_fail", _client_ip())
+    rate_clear("mfa_fail", str(user["id"]))
+    # Reject anything that isn't a local path: absolute URLs,
+    # scheme-relative ("//evil.com"), or backslash tricks.
+    nxt = nxt or url_for("logs")
+    parts = urlsplit(nxt.replace("\\", "/"))
+    if parts.scheme or parts.netloc or not nxt.startswith("/"):
+        nxt = url_for("logs")
+    return redirect(nxt)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     s = get_settings()
@@ -954,8 +1026,9 @@ def login():
     if request.method == "POST":
         check_csrf()
         ip = _client_ip()
-        if rate_count("login_fail", ip, LOGIN_WINDOW_S) >= LOGIN_MAX_FAILURES:
-            flash("Too many failed attempts. Wait a minute and try again.", "danger")
+        wait = sign_in_wait(ip)
+        if wait:
+            flash(wait, "danger")
             return render_template("login.html", turnstile=turnstile_active(s),
                                    turnstile_site_key=s["turnstile_site_key"]), 429
         if turnstile_active(s) and not verify_turnstile(
@@ -969,23 +1042,8 @@ def login():
             if u else None
         ok = check_password_hash(a["password_hash"] if a else _DUMMY_HASH, p)
         if a and ok:
-            session.clear()
-            session["uid"] = a["id"]
-            session["sk"] = a["session_key"]
-            csrf_token()
-            rate_clear("login_fail", ip)
-            nxt = request.args.get("next") or url_for("logs")
-            # Reject anything that isn't a local path: absolute URLs,
-            # scheme-relative ("//evil.com"), or backslash tricks.
-            parts = urlsplit(nxt.replace("\\", "/"))
-            if parts.scheme or parts.netloc or not nxt.startswith("/"):
-                nxt = url_for("logs")
-            return redirect(nxt)
-        rate_record("login_fail", ip)
-        if rate_count("login_fail", ip, LOGIN_WINDOW_S) >= LOGIN_MAX_FAILURES:
-            add_log("rate_limited",
-                    error=f"Login throttled after {LOGIN_MAX_FAILURES} failures",
-                    source_ip=ip)
+            return begin_sign_in(a, request.args.get("next"))
+        sign_in_failed(ip)
         flash("Incorrect username or password.", "danger")
     return render_template("login.html", turnstile=turnstile_active(s),
                            turnstile_site_key=s["turnstile_site_key"] if s else None)
@@ -999,13 +1057,224 @@ def logout():
     return redirect(url_for("login"))
 
 
+# --------------------------------------------------------------------------
+# Two-factor sign-in, as in TS Pro: a code from an authenticator app after the
+# password. The secret is stored encrypted, the recovery codes as SHA-256
+# hashes. Every user is an admin, so whoever has it can't turn it off; another
+# user, or `flask mfa-reset`, resets it. The endpoints are named mfa_*, which
+# keeps their answers out of caches (_security_headers).
+# --------------------------------------------------------------------------
+_WRONG_CODE = "That code didn't match. Check the app and try again."
+
+
+def mfa_state(user):
+    """``on``, ``pending`` (required but not set up yet) or ``off``."""
+    if user["mfa_secret_enc"]:
+        return "on"
+    return "pending" if user["mfa_required"] else "off"
+
+
+def recovery_codes_left(user):
+    return len(json.loads(user["mfa_recovery_json"] or "[]"))
+
+
+def _new_recovery_codes():
+    """Fresh codes, to be shown once, and what is stored of them."""
+    codes = totp.generate_recovery_codes()
+    return codes, json.dumps(totp.hash_recovery_codes(codes))
+
+
+def _enroll(user, secret):
+    """Turn two-factor on and return the recovery codes, or None when another
+    session has done so first."""
+    codes, stored = _new_recovery_codes()
+    db = get_db()
+    done = db.execute(
+        "UPDATE users SET mfa_required=1, mfa_secret_enc=?, mfa_recovery_json=? "
+        "WHERE id=? AND mfa_secret_enc IS NULL",
+        (encrypt(secret), stored, user["id"])).rowcount
+    db.commit()
+    if not done:
+        return None
+    session.pop("mfa_secret", None)
+    audit(f"two-factor set up: {user['username']}")
+    return codes
+
+
+def _reset_mfa(uid):
+    """Forget the secret and the codes. It is set up again at the next
+    sign-in."""
+    get_db().execute("UPDATE users SET mfa_required=1, mfa_secret_enc=NULL, "
+                     "mfa_recovery_json=NULL WHERE id=?", (uid,))
+    get_db().commit()
+
+
+def _second_factor_ok(user, code):
+    """Whether this is the app's current code or an unused recovery code,
+    which it uses up."""
+    if totp.verify(decrypt(user["mfa_secret_enc"]), code):
+        return True
+    stored = user["mfa_recovery_json"] or "[]"
+    hashes, given = json.loads(stored), totp.hash_recovery_code(code)
+    if given not in hashes:
+        return False
+    hashes.remove(given)
+    # Only if the list is still the one read, so that of two sign-ins at the
+    # same moment one gets the code.
+    db = get_db()
+    used = db.execute("UPDATE users SET mfa_recovery_json=? WHERE id=? AND mfa_recovery_json=?",
+                      (json.dumps(hashes), user["id"], stored)).rowcount
+    db.commit()
+    if used:
+        audit(f"recovery code used: {user['username']} ({len(hashes)} left)")
+    return bool(used)
+
+
+def _setup_secret(fresh=False):
+    """The secret being set up in this session; a new one if there is none.
+    It is encrypted, since Flask's session cookie is signed but readable."""
+    secret = "" if fresh else decrypt(session.get("mfa_secret"))
+    if not secret:
+        secret = totp.generate_secret()
+        session["mfa_secret"] = encrypt(secret)
+    return secret
+
+
+def _qr(user, secret):
+    return totp.qr_data_uri(totp.provisioning_uri(secret, user["username"], MFA_ISSUER))
+
+
+def _mid_sign_in():
+    """(marker, user) for a sign-in whose password was right, or
+    (None, None)."""
+    marker = session.get("mfa")
+    if not marker or time.time() - marker["ts"] > MFA_PENDING_S:
+        return None, None
+    user = session_user(marker["uid"], marker["sk"])
+    return (marker, user) if user else (None, None)
+
+
+def _sign_in_expired():
+    session.clear()
+    flash("Your sign-in timed out. Please sign in again.", "danger")
+    return redirect(url_for("login"))
+
+
+@app.route("/mfa", methods=["GET", "POST"])
+def mfa_challenge():
+    if current_user():
+        return redirect(url_for("logs"))
+    marker, user = _mid_sign_in()
+    if not user or mfa_state(user) != "on":
+        return _sign_in_expired()
+    if request.method == "POST":
+        check_csrf()
+        ip = _client_ip()
+        wait = sign_in_wait(ip, user["id"])
+        if wait:
+            flash(wait, "danger")
+            return render_template("mfa_challenge.html"), 429
+        if _second_factor_ok(user, request.form.get("code") or ""):
+            return finish_sign_in(user, marker["next"])
+        rate_record("mfa_fail", str(user["id"]))
+        sign_in_failed(ip)
+        flash("That code isn't right.", "danger")
+    return render_template("mfa_challenge.html")
+
+
+@app.route("/mfa-setup", methods=["GET", "POST"])
+def mfa_setup():
+    """Setting two-factor up while signing in, for an account that must have
+    it and hasn't."""
+    if current_user():
+        return redirect(url_for("logs"))
+    marker, user = _mid_sign_in()
+    if not user:
+        return _sign_in_expired()
+    if request.method == "POST":
+        check_csrf()
+    # Only the session that set it up may go on without a code. For any other
+    # that got as far as the password, the account now asks for one.
+    if mfa_state(user) != "pending":
+        if marker.get("enrolled") and request.method == "POST":
+            return finish_sign_in(user, marker["next"])
+        return begin_sign_in(user, marker["next"])
+    secret = _setup_secret()
+    if request.form.get("action") == "enroll":
+        if totp.verify(secret, request.form.get("code") or ""):
+            codes = _enroll(user, secret)
+            if codes is None:
+                return redirect(url_for("mfa_setup"))
+            session["mfa"] = {**marker, "enrolled": True}
+            return render_template("mfa_setup.html", recovery_codes=codes)
+        flash(_WRONG_CODE, "danger")
+    return render_template("mfa_setup.html", qr=_qr(user, secret), secret=secret)
+
+
+# Settings > Two-factor, called by account.js.
+@app.post("/account/mfa/begin")
+@login_required
+def mfa_begin():
+    check_csrf()
+    if mfa_state(current_user()) == "on":
+        return refuse("Two-factor is already on. Reload the page.")
+    secret = _setup_secret(fresh=True)
+    return jsonify(ok=True, secret=secret, qr=_qr(current_user(), secret))
+
+
+@app.post("/account/mfa/enable")
+@login_required
+def mfa_enable():
+    """Confirm the secret with a code from the app, then turn two-factor on."""
+    check_csrf()
+    secret = decrypt(session.get("mfa_secret"))
+    if not secret:
+        return refuse("Setup expired. Reload the page and start again.")
+    if not totp.verify(secret, request.form.get("code") or ""):
+        return refuse(_WRONG_CODE)
+    codes = _enroll(current_user(), secret)
+    if codes is None:
+        return refuse("Two-factor is already on. Reload the page.")
+    return jsonify(ok=True, recovery_codes=codes)
+
+
+@app.post("/account/mfa/recovery-codes")
+@login_required
+def mfa_new_codes():
+    """A fresh set of recovery codes, replacing the old one."""
+    check_csrf()
+    a = current_user()
+    if mfa_state(a) != "on":
+        return refuse("Two-factor isn't on. Reload the page.")
+    if not check_password_hash(a["password_hash"], request.form.get("password") or ""):
+        return refuse("That password is incorrect.")
+    codes, stored = _new_recovery_codes()
+    get_db().execute("UPDATE users SET mfa_recovery_json=? WHERE id=?", (stored, a["id"]))
+    get_db().commit()
+    audit("recovery codes replaced")
+    return jsonify(ok=True, recovery_codes=codes)
+
+
+@app.cli.command("mfa-reset")
+@click.argument("username")
+def mfa_reset_command(username):
+    """Reset an account's two-factor sign-in, for someone locked out."""
+    row = get_db().execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+    if not row:
+        raise click.ClickException(f"No account named {username}.")
+    _reset_mfa(row["id"])
+    rate_clear("mfa_fail", str(row["id"]))
+    click.echo(f"Two-factor reset for {username}. The next sign-in sets it up again.")
+
+
 # Account, users, login protection and appearance live in a dialog over the
 # signed-in pages. Each form names the section it belongs to, and a save
 # comes back to that section. SMTP delivery, the API key and the test send
 # have pages of their own, below.
 SETTINGS_PANES = {"turnstile": "protection", "password": "account",
                   "user_add": "users", "user_delete": "users",
-                  "owner_transfer": "users"}
+                  "owner_transfer": "users", "mfa_require": "users",
+                  "mfa_reset": "users"}
 
 
 def _ui_context():
@@ -1082,7 +1351,8 @@ def settings():
                 try:
                     db.execute(
                         "INSERT INTO users (username, password_hash, must_change_password, "
-                        "is_owner, created_at, session_key) VALUES (?, ?, ?, 0, ?, ?)",
+                        "is_owner, created_at, session_key, mfa_required) "
+                        "VALUES (?, ?, ?, 0, ?, ?, 1)",
                         (name, generate_password_hash(pw),
                          1 if request.form.get("must_change") == "1" else 0,
                          datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -1127,6 +1397,25 @@ def settings():
                 db.commit()
                 audit(f"ownership transferred to {row['username']}")
                 flash(f"{row['username']} is now the owner.", "success")
+
+        elif action in ("mfa_require", "mfa_reset"):
+            row = db.execute("SELECT * FROM users WHERE id=?",
+                             (request.form.get("user_id", type=int),)).fetchone()
+            if not row:
+                flash("That user no longer exists.", "danger")
+            elif row["id"] == current_user()["id"]:
+                # A session left open must not be enough to take it off.
+                flash("Another user can reset your two-factor. You can't.", "danger")
+            elif action == "mfa_reset":
+                _reset_mfa(row["id"])
+                rate_clear("mfa_fail", str(row["id"]))
+                audit(f"two-factor reset: {row['username']}")
+                flash(f"Two-factor was reset for {row['username']}.", "success")
+            else:
+                db.execute("UPDATE users SET mfa_required=1 WHERE id=?", (row["id"],))
+                db.commit()
+                audit(f"two-factor required: {row['username']}")
+                flash(f"{row['username']} sets up two-factor at the next sign-in.", "success")
 
         elif action == "turnstile":
             site_key = (request.form.get("turnstile_site_key") or "").strip() or None

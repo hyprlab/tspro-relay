@@ -374,6 +374,17 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
 .photo-picker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .avatar-lg { width: 64px; height: 64px; margin-right: 4px; font-size: var(--fs-2xl); }
 
+.mfa-setup { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gap-3xl); }
+.mfa-steps { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-2xl); }
+/* White in the dark theme too: a camera needs the contrast. */
+.mfa-qr { display: block; flex: none; width: 188px; height: 188px; background: #fff; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.mfa-codes, input.mfa-code[type=text] { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+input.mfa-code { letter-spacing: .2em; }
+.mfa-steps .mfa-code { max-width: 11em; }
+.mfa-done { display: flex; flex-direction: column; gap: var(--gap-2xl); font-size: var(--fs-sm); }
+.mfa-codes { list-style: none; margin: 0; padding: 0; max-width: 420px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-sm); }
+.mfa-codes li { padding: 6px 8px; text-align: center; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--hover); font-size: var(--fs-sm); letter-spacing: .06em; user-select: all; }
+
 /* ── Users ────────────────────────────────────────────────────────── */
 .user-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .user-row { display: flex; align-items: center; gap: var(--gap-lg); padding: 12px var(--card-pad-x); border-bottom: 1px solid var(--border); }
@@ -445,6 +456,7 @@ select {
 label.check { flex-direction: row; align-items: center; gap: var(--gap-sm); font-weight: 500; color: var(--text-2); cursor: pointer; }
 label.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
 .form-actions { display: flex; justify-content: flex-end; gap: var(--gap-md); }
+.form-actions.is-start { justify-content: flex-start; }
 .inline-form { flex-direction: row; align-items: flex-end; gap: var(--gap-md); }
 .inline-form .grow { flex: 1 1 auto; }
 .inline-form > .btn { flex: none; min-height: 41px; padding-left: 18px; padding-right: 18px; }
@@ -474,12 +486,12 @@ label.switch { flex-direction: row; align-items: center; gap: var(--gap-md); cur
 }
 .keyfield-btn:hover { background: var(--brand-soft); color: var(--access); }
 .keyfield-btn .icon { width: 16px; height: 16px; }
-.keyfield-btn .when-shown, .keyfield-btn .when-done { display: none; }
+.keyfield-btn .when-shown, .when-done { display: none; }
 .keyfield-btn.is-shown .when-hidden { display: none; }
 .keyfield-btn.is-shown .when-shown { display: inline-flex; }
 .keyfield-btn.is-done { color: var(--ok); }
-.keyfield-btn.is-done .when-idle { display: none; }
-.keyfield-btn.is-done .when-done { display: inline-flex; }
+.is-done .when-idle { display: none; }
+.is-done .when-done { display: inline-flex; }
 
 .callout {
   display: flex; align-items: flex-start; gap: var(--gap-md); padding: 11px 14px;
@@ -631,6 +643,8 @@ body.auth-body { background: var(--panel); }
 .auth-card input { padding: 11px 13px; border-radius: var(--r-lg); }
 .auth-card .btn-block { margin-top: 4px; }
 .auth-turnstile { min-height: 65px; }
+.auth-card .mfa-qr { align-self: center; }
+.auth-link { align-self: center; font-size: var(--fs-sm); color: var(--muted); }
 .auth-foot { font-size: var(--fs-xs); color: var(--muted); }
 
 /* ── Narrower screens ───────────────────────────────────────────────── */
@@ -656,6 +670,7 @@ body.auth-body { background: var(--panel); }
   .inline-form { flex-direction: column; align-items: stretch; }
   .card-head-meta { display: none; }
   .user-row { flex-wrap: wrap; }
+  .user-row-main { flex-basis: calc(100% - 46px); }
   .user-row-actions { width: 100%; padding-left: 46px; }
   .flashes { top: auto; bottom: 16px; right: 16px; }
 

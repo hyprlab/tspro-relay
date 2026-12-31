@@ -74,11 +74,17 @@ Settings is a dialog opened from the gear in the account card.
 - **Your account**: change your username and password, and set a photo, shown
   in the sidebar and in the list of users. The browser crops and shrinks it
   before sending it.
+- **Two-factor**: a code from any authenticator app (2FAS, Google
+  Authenticator, 1Password and the like) after the password. Setting it up
+  gives ten recovery codes that each work once, for a lost phone; a new set
+  replaces them. Whoever has it can't turn it off.
 - **Users**: everyone who can sign in. New users get a starting password,
   which they are asked to change at their first sign-in unless that is
   unticked. Every user is an admin. One of them is the owner, whose account
   can't be deleted; the owner can hand ownership to another user. Deleting a
-  user, or changing a password, signs that account out everywhere.
+  user, or changing a password, signs that account out everywhere. New users
+  set up two-factor at their first sign-in; you can require it of an earlier
+  account, or reset it for someone who is locked out.
 - **Login protection**: optional Cloudflare Turnstile bot protection on the
   sign-in page.
 - **Appearance**: light or dark, or follow the device. The sun and moon button
@@ -98,6 +104,8 @@ card, buttons and status pills.
   `RELAY_SECRET_KEY`.
 - A forced password change whenever an account carries the seeded default
   password.
+- Two-factor sign-in, required of the first account and of every user added
+  after it.
 - Login lockout after 5 failures a minute per IP, and a per-IP ceiling on
   `/api/send` (`RELAY_SEND_PER_HOUR`).
 - Security response headers on every page, and a record of settings and

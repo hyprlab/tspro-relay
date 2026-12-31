@@ -7,6 +7,7 @@
 {% set _settings_nav = [
   ('Security', [
     ('account', 'Your account', 'user'),
+    ('two-factor', 'Two-factor', 'shield-check'),
     ('users', 'Users', 'users'),
     ('protection', 'Login protection', 'shield'),
   ]),
@@ -95,6 +96,11 @@
           </form>
         </div>
 
+        {# ── Two-factor (one's own) ──────────────────────────────── #}
+        <div class="settings-pane" data-pane="two-factor" id="pane-two-factor" role="tabpanel" aria-labelledby="tab-two-factor" data-title="Two-factor">
+          {% include "_mfa_card.html" %}
+        </div>
+
         {# ── Users ───────────────────────────────────────────────── #}
         <div class="settings-pane" data-pane="users" id="pane-users" role="tabpanel" aria-labelledby="tab-users" data-title="Users">
           <section class="card card-flush">
@@ -108,6 +114,7 @@
             </div>
             <ul class="user-list">
               {% for u in users %}
+              {% set _mfa = mfa_state(u) %}
               <li class="user-row">
                 {{ avatar(u, mine=u['id'] == me['id']) }}
                 <span class="user-row-main">
@@ -116,10 +123,27 @@
                     {% if u['is_owner'] %}<span class="pill pill-brand">Owner</span>{% endif %}
                     {% if u['id'] == me['id'] %}<span class="pill pill-muted">You</span>{% endif %}
                     {% if u['must_change_password'] %}<span class="pill pill-warn" title="Has to choose a new password at the next sign-in">Temporary password</span>{% endif %}
+                    {% if _mfa == 'on' %}<span class="pill pill-ok" title="Signs in with two-factor">2FA</span>
+                    {% elif _mfa == 'pending' %}<span class="pill pill-warn" title="Has to set up two-factor at the next sign-in">2FA pending</span>{% endif %}
                   </span>
                   <span class="user-row-meta">Added {{ u['created_at'][:10] }}</span>
                 </span>
                 <span class="user-row-actions">
+                  {% if u['id'] != me['id'] and _mfa != 'pending' %}
+                  <form method="post" action="{{ url_for('settings') }}"
+                        {%- if _mfa == 'on' %}
+                        data-confirm="Their authenticator app and recovery codes stop working. They set two-factor up again at their next sign-in."
+                        data-confirm-title="Reset two-factor for {{ u['username'] }}?" data-confirm-ok="Reset two-factor"
+                        {%- else %}
+                        data-confirm="They set it up at their next sign-in, and can't turn it off."
+                        data-confirm-title="Require two-factor of {{ u['username'] }}?" data-confirm-ok="Require two-factor" data-confirm-tone="primary"
+                        {%- endif %}>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="{{ 'mfa_reset' if _mfa == 'on' else 'mfa_require' }}">
+                    <input type="hidden" name="user_id" value="{{ u['id'] }}">
+                    <button class="btn btn-sm" aria-label="{{ 'Reset two-factor for' if _mfa == 'on' else 'Require two-factor of' }} {{ u['username'] }}">{{ 'Reset 2FA' if _mfa == 'on' else 'Require 2FA' }}</button>
+                  </form>
+                  {% endif %}
                   {% if me['is_owner'] and u['id'] != me['id'] %}
                   <form method="post" action="{{ url_for('settings') }}"
                         data-confirm="{{ u['username'] }} becomes the owner and you become an admin. Only the new owner can transfer it back."
@@ -154,7 +178,7 @@
                 <span class="card-head-icon">{{ icon('user-plus') }}</span>
                 <div class="card-head-text">
                   <h3>Add a user</h3>
-                  <p>Choose a username and a starting password, then give both to the person.</p>
+                  <p>Choose a username and a starting password, then give both to the person. They set up two-factor at their first sign-in.</p>
                 </div>
               </div>
               <label>Username<input name="new_username" type="text" maxlength="{{ username_max }}" autocomplete="off" spellcheck="false" required></label>

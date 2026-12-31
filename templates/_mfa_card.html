@@ -1,0 +1,61 @@
+{# Two-factor sign-in for one's own account, in Settings. One [data-panel]
+   shows at a time; account.js moves between them, and reloads the page once
+   the account's state has changed. #}
+{% set _state = mfa_state(me) %}
+<section class="card" id="mfa-card" data-begin-url="{{ url_for('mfa_begin') }}">
+  <div class="card-head">
+    <span class="card-head-icon">{{ icon('shield-check') }}</span>
+    <div class="card-head-text">
+      <h3>Two-factor sign-in</h3>
+      <p>{% if _state == 'on' %}Signing in asks for a code from your authenticator app. You have {{ recovery_codes_left(me) }} recovery code{{ 's' if recovery_codes_left(me) != 1 }} left.
+        {%- else %}Asks for a code from an authenticator app after your password. Once on, only another user can reset it.{% endif %}</p>
+    </div>
+    {% if _state == 'on' %}<span class="pill pill-ok">On</span>
+    {% elif _state == 'pending' %}<span class="pill pill-warn">Setup required</span>
+    {% else %}<span class="pill pill-muted">Off</span>{% endif %}
+  </div>
+
+  <div class="form-actions is-start" data-panel="state">
+    {% if _state == 'on' %}<button type="button" class="btn" data-mfa-show="password">New recovery codes</button>
+    {% else %}<button type="button" class="btn btn-primary" data-mfa-begin>Set up two-factor</button>{% endif %}
+  </div>
+
+  <form class="mfa-setup" data-panel="setup" data-url="{{ url_for('mfa_enable') }}" hidden>
+    <img class="mfa-qr" alt="QR code for your authenticator app">
+    <div class="mfa-steps">
+      <label>Scan this with your authenticator app, or enter the key by hand
+        <span class="keyfield">
+          <input type="text" id="mfa-secret" readonly>
+          <button type="button" class="keyfield-btn" data-copy="mfa-secret" title="Copy" aria-label="Copy the key"><span class="when-idle">{{ icon('copy') }}</span><span class="when-done">{{ icon('check') }}</span></button>
+        </span>
+      </label>
+      <label>Code from the app
+        <input class="mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required>
+      </label>
+      <div class="form-actions is-start">
+        <button type="submit" class="btn btn-primary">Turn on</button>
+        <button type="button" class="btn" data-mfa-show="state">Cancel</button>
+      </div>
+    </div>
+  </form>
+
+  {# Asked again, so an unlocked browser left behind doesn't hand out codes. #}
+  <form class="form" data-panel="password" data-url="{{ url_for('mfa_new_codes') }}" hidden>
+    <label>Your password, to replace your recovery codes
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <div class="form-actions is-start">
+      <button type="submit" class="btn btn-primary">Replace the codes</button>
+      <button type="button" class="btn" data-mfa-show="state">Cancel</button>
+    </div>
+  </form>
+
+  <div class="mfa-done" data-panel="codes" hidden>
+    <p><b>Save your recovery codes.</b> Each works once if you lose your authenticator. They are not shown again.</p>
+    <ul class="mfa-codes" id="mfa-codes"></ul>
+    <div class="form-actions is-start">
+      <button type="button" class="btn" data-copy="mfa-codes">{{ icon('copy') }}<span class="when-idle">Copy codes</span><span class="when-done">Copied</span></button>
+      <button type="button" class="btn btn-primary" data-mfa-done>Done</button>
+    </div>
+  </div>
+</section>

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = [ROOT / "relay.py"]
+SOURCES = [ROOT / "relay.py", ROOT / "totp.py"]
 
 RULES = {
     "fernet": (r"\bFernet\(", "Fernet is AES-128; store secrets with encrypt() (AES-256-GCM)"),
@@ -37,6 +37,7 @@ RULES = {
 # (file, rule): (lines expected, why it is allowed)
 ALLOWED = {
     ("relay.py", "fernet"): (2, "re-encrypting values stored by releases before 1.0"),
+    ("totp.py", "weak-hash"): (1, "RFC 6238 codes are HMAC-SHA1, the one kind every authenticator app reads"),
 }
 
 

@@ -30,6 +30,12 @@ Only the latest release receives security fixes.
   with OpenSSL 3.5 offer it; whether your SMTP provider does is up to them.
 - Forced password change whenever the admin account carries the seeded
   default password.
+- Two-factor sign-in with an authenticator app (TOTP, RFC 6238). The owner of
+  a new install and every user added later must have it; accounts from before
+  2.3 have it once they turn it on or another user requires it. The secret is
+  encrypted like the other stored secrets, recovery codes are kept as SHA-256
+  hashes, and ten wrong codes in 15 minutes lock that account's second step
+  whatever the IP.
 - Login lockout (5 failures/minute per IP) and a per-IP `/api/send`
   ceiling (`RELAY_SEND_PER_HOUR`).
 - Security response headers on every page (CSP, `X-Frame-Options`,
@@ -52,6 +58,8 @@ Only the latest release receives security fixes.
   as-is).
 - The API key is a plain bearer token with no replay protection: TLS
   end-to-end between the TSP app and the relay is what protects it.
+- **Turn on two-factor** (Settings → Two-factor) for accounts from before 2.3,
+  or require it of them in Settings → Users.
 - Optionally enable **Cloudflare Turnstile** (Settings → Login
   protection) to challenge the sign-in page. The relay needs outbound
   HTTPS to `challenges.cloudflare.com` for verification, and verifies the

@@ -18,7 +18,7 @@ jobs:
       - name: Documentation
         run: python tools/check-docs.py
       - name: Syntax
-        run: python -m py_compile relay.py
+        run: python -m py_compile relay.py totp.py
       - name: Commit messages
         if: github.event_name == 'pull_request'
         run: |

@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY relay.py .
+COPY relay.py totp.py ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
@@ -14,6 +14,9 @@ COPY static/ ./static/
 RUN groupadd -g 1000 relay && useradd -u 1000 -g relay -M relay \
     && mkdir -p /data && chown relay:relay /data /app
 USER relay
+
+# So `flask mfa-reset NAME` finds the app.
+ENV FLASK_APP=relay
 
 EXPOSE 8000
 

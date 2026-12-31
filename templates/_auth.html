@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon with context %}
+{# The signing-in pages: the password, the two-factor code and its setup. #}
+{% block body_class %}auth-body{% endblock %}
+{% block bare %}
+<div class="auth">
+  {# The brand side: the isometric grid of gettspro.com's hero with the
+     relay's mark floating in the middle. Drawn in CSS, no request. #}
+  <aside class="auth-hero" aria-hidden="true">
+    <div class="auth-hero-grid"></div>
+    <div class="auth-hero-inner">
+      <img class="auth-hero-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
+      <p class="auth-hero-name">TS Pro <span>Relay</span></p>
+      <p class="auth-hero-tag">Outbound email for Trusted Servants Pro</p>
+    </div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="auth-head">
+        <img class="auth-logo" src="{{ static_url('img/logo_relay.svg') }}" alt="">
+        <h1>{% block auth_title %}{% endblock %}</h1>
+        <p>{% block auth_lead %}{% endblock %}</p>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}
+        <div class="callout callout-{{ 'danger' if cat == 'danger' else ('ok' if cat == 'success' else 'warn') }}" role="alert">
+          {{ icon('alert-circle' if cat == 'danger' else 'info') }}<span>{{ msg }}</span>
+        </div>
+        {% endfor %}
+      {% endwith %}
+
+      {% block auth_form %}{% endblock %}
+    </div>
+    <p class="auth-foot">TS Pro Relay · v{{ app_version }}</p>
+  </main>
+  {% block auth_scripts %}{% endblock %}
+</div>
+{% endblock %}

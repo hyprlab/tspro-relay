@@ -72,6 +72,18 @@ are on the **SMTP delivery** page, and the API key on the **API key** page,
 both in the sidebar. Users and the Turnstile keys are in the **Settings**
 dialog (the gear in the account card).
 
+## Locked out of two-factor
+
+Someone who lost their phone can sign in with one of their recovery codes, or
+another user can reset their two-factor in **Settings › Users**. When nobody
+can sign in, reset it on the server:
+
+```bash
+docker compose exec relay flask mfa-reset USERNAME
+```
+
+The next sign-in, with the usual password, sets it up again.
+
 ## Upgrading
 
 ```bash

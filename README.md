@@ -42,6 +42,7 @@ credentials live only on the relay, never in TS Pro's database.
 - Several users, all admins, one of them the owner.
 - Stored secrets are encrypted at rest with a key derived from
   `RELAY_SECRET_KEY`.
+- Two-factor sign-in with an authenticator app, and account photos.
 - Login lockout, a per-IP send ceiling and optional Cloudflare Turnstile on
   the sign-in page.
 - Light and dark appearance that follows the device, in the style of TS Pro.
