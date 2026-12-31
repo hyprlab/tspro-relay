@@ -199,7 +199,22 @@ html:not(.ready) *, html:not(.ready) *::before, html:not(.ready) *::after { tran
 .user-card-name, .user-card-role { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-card-name { font-size: var(--fs-sm); font-weight: 600; }
 .user-card-role { font-size: var(--fs-xs); color: var(--muted); }
-.user-card-form { display: contents; }
+/* "Sign out of TS Pro Relay?", above the account card and as wide as it is.
+   Closed, it is hidden with visibility: Firefox can't fade out what turns
+   to display: none. */
+.signout-ask {
+  position: fixed; inset: auto auto 76px var(--side-gutter); width: calc(var(--sidebar-w) - 2 * var(--side-gutter) - 1px); margin: 0;
+  display: flex; flex-wrap: wrap; gap: var(--gap-sm); padding: 12px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: 0 8px 22px rgba(17, 24, 39, .16);
+}
+.signout-ask:popover-open { animation: signout-in 220ms ease-out backwards; }
+.signout-ask:not(:popover-open) {
+  opacity: 0; visibility: hidden; transform: translateY(28px); pointer-events: none;
+  transition: opacity 280ms cubic-bezier(.55, 0, .85, .4), transform 280ms cubic-bezier(.55, 0, .85, .4), visibility 280ms;
+}
+@keyframes signout-in { from { opacity: 0; transform: translateY(28px); } }
+.signout-ask p { flex: 1 1 100%; font-size: var(--fs-sm); font-weight: 600; text-align: center; }
+.signout-ask .btn { flex: 1 1 0; }
 .icon-btn {
   display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 1px solid var(--border); border-radius: var(--r-md);

@@ -6,6 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Changed
+- Sign out asks first, in a small box above the account card, as it sits next to the Settings button.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added

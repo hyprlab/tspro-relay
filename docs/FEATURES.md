@@ -81,6 +81,7 @@ Settings is a dialog opened from the gear in the account card.
   sign-in page.
 - **Appearance**: light or dark, or follow the device. The sun and moon button
   in the account card switches too.
+- **Sign out**, in the account card, asks before it signs you out.
 - **About**: the version, with links to its release notes, the source code and
   the issue tracker.
 
